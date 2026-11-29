@@ -7,7 +7,7 @@ import {
   useState,
   type ComponentType,
 } from 'react'
-import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { MotionConfig } from 'motion/react'
 import { useDeviceResourceProfile } from '../../../shared/lib/use-device-resource-profile'
 import { Loading, useDelayVisibility } from '../../../shared/loading'
 import type { CuentaHuespedDrawerProps } from '../../recepciones/ui/organisms/cuenta-huesped-drawer'
@@ -20,7 +20,6 @@ import {
   type PersonasPageTab,
 } from './molecules/personas-registros-tabs-bar'
 import { PersonasRegistrosToolbar } from './molecules/personas-registros-toolbar'
-import type { RegistroPersonaPanelProps } from './organisms/registro-persona-panel'
 import { PersonasRegistrosTable } from './organisms/personas-registros-table'
 
 export type { PersonasPageTab }
@@ -42,12 +41,6 @@ function lazyNamed<P>(loader: () => Promise<ComponentType<P>>, label: string) {
 const LazyFacturasPage = lazyNamed<Record<string, never>>(
   async () => (await import('../../facturas/ui/facturas-page')).FacturasPage,
   'FacturasPage'
-)
-
-const LazyRegistroPersonaPanel = lazyNamed<RegistroPersonaPanelProps>(
-  async () =>
-    (await import('./organisms/registro-persona-panel')).RegistroPersonaPanel,
-  'RegistroPersonaPanel'
 )
 
 const LazyCuentaHuespedDrawer = lazyNamed<CuentaHuespedDrawerProps>(
@@ -72,6 +65,7 @@ const LazyFacturacionElectronicaEmpresaModal =
 export const PersonasPage = memo(function PersonasPage() {
   const { policy } = useDeviceResourceProfile()
   const [activeTab, setActiveTab] = useState<PersonasPageTab>('registros')
+  const [hasVisitedFacturas, setHasVisitedFacturas] = useState(false)
   const [isDesktopTable, setIsDesktopTable] = useState<boolean>(() => {
     if (
       typeof window === 'undefined' ||
@@ -83,7 +77,7 @@ export const PersonasPage = memo(function PersonasPage() {
   })
 
   const {
-    visibleRows,
+    visibleEntries,
     kpis,
     loading,
     loadingServiceRequests,
@@ -96,7 +90,6 @@ export const PersonasPage = memo(function PersonasPage() {
     selectedAccountGuest,
     invoiceModalGuest,
     companiesByPerson,
-    checkedOutKeys,
     feedbackBanner,
     reload,
     handleOpenInvoiceModal,
@@ -133,16 +126,14 @@ export const PersonasPage = memo(function PersonasPage() {
     minDuration: 350,
   })
 
-  const handleReload = useCallback(() => {
-    void reload()
-  }, [reload])
-
-  const handleBackToRegistros = useCallback(() => {
-    setActiveTab('registros')
+  const handleSelectTab = useCallback((tab: PersonasPageTab) => {
+    if (tab === 'facturas') {
+      setHasVisitedFacturas(true)
+    }
+    setActiveTab(tab)
   }, [])
 
-  const handleRegistroSuccess = useCallback(() => {
-    setActiveTab('registros')
+  const handleReload = useCallback(() => {
     void reload()
   }, [reload])
 
@@ -168,109 +159,53 @@ export const PersonasPage = memo(function PersonasPage() {
 
           <PersonasRegistrosTabsBar
             activeTab={activeTab}
-            onSelectTab={setActiveTab}
+            onSelectTab={handleSelectTab}
           />
 
-          <AnimatePresence mode="wait">
-            {activeTab === 'facturas' ? (
-              <motion.div
-                key="registros-facturas-tab"
-                initial={
-                  policy.enableAnimations ? { opacity: 0, y: 8 } : false
-                }
-                animate={{ opacity: 1, y: 0 }}
-                exit={
-                  policy.enableAnimations ? { opacity: 0, y: -8 } : undefined
-                }
-                transition={{ duration: policy.enableAnimations ? 0.18 : 0 }}
-              >
-                <Suspense
-                  fallback={
-                    <Loading
-                      visible
-                      variant="block"
-                      size="md"
-                      label="Cargando facturas…"
-                      description="Preparando las constancias de salida de recepción."
-                      delay={0}
-                      minDuration={250}
-                    />
-                  }
-                >
-                  <LazyFacturasPage />
-                </Suspense>
-              </motion.div>
-            ) : activeTab === 'nuevo' ? (
-              <motion.div
-                key="registros-nuevo-tab"
-                initial={
-                  policy.enableAnimations ? { opacity: 0, y: 8 } : false
-                }
-                animate={{ opacity: 1, y: 0 }}
-                exit={
-                  policy.enableAnimations ? { opacity: 0, y: -8 } : undefined
-                }
-                transition={{ duration: policy.enableAnimations ? 0.18 : 0 }}
-                className="mx-auto max-w-3xl"
-              >
-                <Suspense
-                  fallback={
-                    <Loading
-                      visible
-                      variant="block"
-                      size="md"
-                      label="Cargando formulario…"
-                      description="Preparando el registro de huésped."
-                      delay={0}
-                      minDuration={250}
-                    />
-                  }
-                >
-                  <LazyRegistroPersonaPanel
-                    onBackToDirectory={handleBackToRegistros}
-                    onSuccess={handleRegistroSuccess}
+          {/* Mantiene ambas pestañas montadas una vez visitadas para no repetir peticiones al alternar */}
+          {hasVisitedFacturas && (
+            <div className={activeTab === 'facturas' ? 'block' : 'hidden'}>
+              <Suspense
+                fallback={
+                  <Loading
+                    visible
+                    variant="block"
+                    size="md"
+                    label="Cargando facturas…"
+                    description="Preparando las constancias de salida de recepción."
+                    delay={0}
+                    minDuration={250}
                   />
-                </Suspense>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="registros-tabla-tab"
-                initial={
-                  policy.enableAnimations ? { opacity: 0, y: 8 } : false
                 }
-                animate={{ opacity: 1, y: 0 }}
-                exit={
-                  policy.enableAnimations ? { opacity: 0, y: -8 } : undefined
-                }
-                transition={{ duration: policy.enableAnimations ? 0.18 : 0 }}
-                className="space-y-4"
               >
-                <PersonasKpiStrip kpis={kpis} />
+                <LazyFacturasPage />
+              </Suspense>
+            </div>
+          )}
 
-                <PersonasRegistrosToolbar
-                  filterMode={filterMode}
-                  onFilterChange={setFilterMode}
-                  searchQuery={searchQuery}
-                  onSearchChange={setSearchQuery}
-                  kpis={kpis}
-                  loading={loading}
-                  isVisibleServiceLoading={isVisibleServiceLoading}
-                  onReload={handleReload}
-                />
+          <div className={activeTab === 'registros' ? 'space-y-4' : 'hidden'}>
+            <PersonasKpiStrip kpis={kpis} />
 
-                <PersonasRegistrosTable
-                  rows={visibleRows}
-                  loading={isVisibleLoading}
-                  isDesktopTable={isDesktopTable}
-                  checkedOutKeys={checkedOutKeys}
-                  companiesByPerson={companiesByPerson}
-                  onOpenInvoiceModal={handleOpenInvoiceModal}
-                  onSelectAccount={handleSelectAccountGuest}
-                  onResetFilters={handleResetFilters}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
+            <PersonasRegistrosToolbar
+              filterMode={filterMode}
+              onFilterChange={setFilterMode}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              kpis={kpis}
+              loading={loading}
+              isVisibleServiceLoading={isVisibleServiceLoading}
+              onReload={handleReload}
+            />
+
+            <PersonasRegistrosTable
+              entries={visibleEntries}
+              loading={isVisibleLoading}
+              isDesktopTable={isDesktopTable}
+              onOpenInvoiceModal={handleOpenInvoiceModal}
+              onSelectAccount={handleSelectAccountGuest}
+              onResetFilters={handleResetFilters}
+            />
+          </div>
         </div>
 
         {selectedAccountGuest && (

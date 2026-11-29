@@ -1,7 +1,7 @@
-import React, { useEffect, useId, useRef } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faXmark } from '@fortawesome/free-solid-svg-icons'
+import { faCompress, faExpand, faXmark } from '@fortawesome/free-solid-svg-icons'
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import { useDeviceResourceProfile } from '../lib/use-device-resource-profile'
 
@@ -39,6 +39,8 @@ export interface DrawerProps {
   className?: string
   /** Acciones adicionales en la cabecera (junto al botón de cerrar) */
   headerActions?: React.ReactNode
+  /** Muestra el botón en la cabecera para expandir o restaurar el tamaño del panel */
+  expandable?: boolean
   /** ID para atributos de accesibilidad */
   id?: string
 }
@@ -80,6 +82,7 @@ export function Drawer({
   showCloseButton = true,
   className = '',
   headerActions,
+  expandable = false,
   id,
 }: DrawerProps) {
   const autoId = useId()
@@ -87,9 +90,15 @@ export function Drawer({
   const titleId = `${drawerId}-title`
   const descriptionId = `${drawerId}-description`
   const drawerRef = useRef<HTMLDivElement>(null)
+  const [isExpanded, setIsExpanded] = useState(false)
   const {
     policy: { enableBackdropBlur },
   } = useDeviceResourceProfile()
+
+  const handleClose = useCallback(() => {
+    setIsExpanded(false)
+    onClose()
+  }, [onClose])
 
   // 1. Cierre accesible con la tecla Escape
   useEffect(() => {
@@ -98,13 +107,13 @@ export function Drawer({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        onClose()
+        handleClose()
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, closeOnEscape, onClose])
+  }, [isOpen, closeOnEscape, handleClose])
 
   // 2. Bloqueo de scroll en el body mientras el drawer está abierto
   useEffect(() => {
@@ -171,7 +180,7 @@ export function Drawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
             onClick={() => {
-              if (closeOnBackdropClick) onClose()
+              if (closeOnBackdropClick) handleClose()
             }}
             className={`fixed inset-0 bg-black/60 transition-opacity ${
               enableBackdropBlur ? 'backdrop-blur-xs' : ''
@@ -188,19 +197,23 @@ export function Drawer({
             animate="animate"
             exit="exit"
             transition={{ type: 'spring', damping: 30, stiffness: 320, mass: 0.8 }}
-            className={`fixed ${positionClasses} w-full ${sizeClass} z-10 flex flex-col border-line bg-panel text-ink shadow-2xl outline-none ${
-              position === 'right'
-                ? 'border-l'
-                : position === 'left'
-                  ? 'border-r'
-                  : position === 'bottom'
-                    ? 'border-t rounded-t-3xl'
-                    : 'border-b rounded-b-3xl'
-            } ${className}`}
+            className={`fixed ${
+              isExpanded
+                ? 'inset-y-0 right-0 left-0 w-auto max-w-none lg:left-[var(--nx-sidebar-offset,0px)] lg:border-l'
+                : `${positionClasses} w-full ${sizeClass} ${
+                    position === 'right'
+                      ? 'border-l'
+                      : position === 'left'
+                        ? 'border-r'
+                        : position === 'bottom'
+                          ? 'border-t rounded-t-3xl'
+                          : 'border-b rounded-b-3xl'
+                  } ${className}`
+            } z-10 flex flex-col border-line bg-panel text-ink shadow-2xl outline-none transition-[left,right,width,max-width] duration-200 ease-out`}
           >
             {/* Cabecera del Drawer */}
-            {(title || showCloseButton || headerActions) && (
-              <div className="flex items-center justify-between gap-3 border-b border-line bg-canvas/60 px-6 py-4">
+            {(title || showCloseButton || headerActions || expandable) && (
+              <div className="flex items-center justify-between gap-3 border-b border-line bg-canvas/60 px-4 py-3 sm:px-6 sm:py-4">
                 <div className="flex items-center gap-3 min-w-0">
                   {iconElement ? (
                     <div className="shrink-0">{iconElement}</div>
@@ -233,10 +246,34 @@ export function Drawer({
 
                 <div className="flex items-center gap-2 shrink-0">
                   {headerActions}
+                  {expandable && (
+                    <button
+                      type="button"
+                      onClick={() => setIsExpanded((prev) => !prev)}
+                      aria-expanded={isExpanded}
+                      aria-label={
+                        isExpanded
+                          ? 'Restaurar tamaño estándar del panel'
+                          : 'Expandir panel'
+                      }
+                      title={
+                        isExpanded
+                          ? 'Restaurar tamaño estándar'
+                          : 'Expandir panel'
+                      }
+                      className="grid size-9 cursor-pointer place-items-center rounded-xl border border-line bg-panel text-ink-muted transition-colors hover:bg-canvas hover:text-ink shadow-2xs"
+                    >
+                      <FontAwesomeIcon
+                        icon={isExpanded ? faCompress : faExpand}
+                        className="size-4"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  )}
                   {showCloseButton && (
                     <button
                       type="button"
-                      onClick={onClose}
+                      onClick={handleClose}
                       aria-label="Cerrar panel deslizante"
                       title="Cerrar panel (Esc)"
                       className="grid size-9 cursor-pointer place-items-center rounded-xl border border-line bg-panel text-ink-muted transition-colors hover:bg-canvas hover:text-ink shadow-2xs"
@@ -249,12 +286,22 @@ export function Drawer({
             )}
 
             {/* Cuerpo del Drawer con scroll propio */}
-            <div className="flex-1 overflow-y-auto p-6">{children}</div>
+            <div
+              className={`flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6 ${
+                isExpanded ? 'lg:px-8 lg:py-7' : ''
+              }`}
+            >
+              <div className={isExpanded ? 'mx-auto w-full max-w-6xl' : 'w-full'}>
+                {children}
+              </div>
+            </div>
 
             {/* Pie de página del Drawer */}
             {footer && (
-              <div className="border-t border-line bg-canvas/70 px-6 py-4 shadow-xs">
-                {footer}
+              <div className="border-t border-line bg-canvas/70 px-4 py-3 shadow-xs sm:px-6 sm:py-4">
+                <div className={isExpanded ? 'mx-auto w-full max-w-6xl' : 'w-full'}>
+                  {footer}
+                </div>
               </div>
             )}
           </motion.div>

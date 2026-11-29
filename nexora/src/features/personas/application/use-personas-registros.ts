@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useMemo, useState } from 'react'
 import { useSalidasRecepciones } from '../../recepciones/application/use-salidas-recepciones'
 import { performGuestCheckout } from '../../recepciones/infrastructure/salidas-api'
 import type { CuentaCheckoutDetails } from '../../recepciones/application/use-cuenta-huesped-checkout'
@@ -25,10 +25,30 @@ export interface PersonasKpisSummary {
   grandTotalDebt: number
 }
 
+export interface PreparedRegistroRow {
+  guest: RegistroHuespedItem
+  isCheckedOut: boolean
+  lodgingDebt: number
+  storeDebt: number
+  grandTotal: number
+  companyData?: DatosEmpresaFacturacion
+  hasTodayActivity: boolean
+  departingToday: boolean
+  searchText: string
+}
+
+function normalizeSearchText(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+}
+
 /**
  * Hook de aplicación para la gestión de registros en `PersonasPage`.
- * Centraliza comunicación con `recepciones`, KPIs, filtros, estado de check-out
- * y datos locales de facturación electrónica.
+ * Centraliza comunicación con `recepciones`, KPIs precalculados, búsqueda pre-indexada
+ * con `useDeferredValue`, estado de check-out y datos locales de facturación electrónica.
  */
 export function usePersonasRegistros() {
   const {
@@ -42,6 +62,7 @@ export function usePersonasRegistros() {
     reload,
   } = useSalidasRecepciones()
 
+  const deferredSearchQuery = useDeferredValue(searchQuery)
   const [filterMode, setFilterMode] = useState<RegistrosFilterMode>('todos')
   const [selectedAccountGuestKey, setSelectedAccountGuestKey] = useState<
     string | null
@@ -64,6 +85,47 @@ export function usePersonasRegistros() {
     [guests, selectedAccountGuestKey]
   )
 
+  // Precalcula deudas, banderas de estado e índice textual de búsqueda una sola vez
+  const preparedRows = useMemo<PreparedRegistroRow[]>(() => {
+    return guests.map((guest) => {
+      const isCheckedOut = isRegistroCheckedOut(guest, checkedOutKeys)
+      const lodgingDebt = isCheckedOut
+        ? 0
+        : guest.receptionsTotal + guest.reservesTotal
+      const storeDebt = isCheckedOut ? 0 : guest.serviceRequestsTotal
+      const grandTotal = lodgingDebt + storeDebt
+      const companyData = companiesByPerson[guest.internalKey]
+      const hasTodayActivity =
+        Boolean(guest.isTodayActivity) ||
+        Boolean(guest.roomNumber) ||
+        guest.sourceKind !== 'registrado'
+      const departingToday = guest.departureWindow === 'hoy' && !isCheckedOut
+
+      const searchText = normalizeSearchText(
+        [
+          guest.name,
+          guest.documentNumber,
+          guest.phoneNumber,
+          guest.roomNumber ?? '',
+          companyData?.razonSocial ?? '',
+          companyData?.nit ?? '',
+        ].join(' ')
+      )
+
+      return {
+        guest,
+        isCheckedOut,
+        lodgingDebt,
+        storeDebt,
+        grandTotal,
+        companyData,
+        hasTodayActivity,
+        departingToday,
+        searchText,
+      }
+    })
+  }, [checkedOutKeys, companiesByPerson, guests])
+
   const kpis: PersonasKpisSummary = useMemo(() => {
     let activeTodayCount = 0
     let departingTodayCount = 0
@@ -71,26 +133,16 @@ export function usePersonasRegistros() {
     let totalStoreDebt = 0
     let withDebtCount = 0
 
-    for (const g of guests) {
-      const checkedOut = isRegistroCheckedOut(g, checkedOutKeys)
-      const lodging = checkedOut ? 0 : g.receptionsTotal + g.reservesTotal
-      const store = checkedOut ? 0 : g.serviceRequestsTotal
-
-      if (g.isTodayActivity || g.roomNumber || g.sourceKind !== 'registrado') {
-        activeTodayCount += 1
-      }
-      if (g.departureWindow === 'hoy' && !checkedOut) {
-        departingTodayCount += 1
-      }
-      if (lodging + store > 0) {
-        withDebtCount += 1
-      }
-      totalLodgingDebt += lodging
-      totalStoreDebt += store
+    for (const row of preparedRows) {
+      if (row.hasTodayActivity) activeTodayCount += 1
+      if (row.departingToday) departingTodayCount += 1
+      if (row.grandTotal > 0) withDebtCount += 1
+      totalLodgingDebt += row.lodgingDebt
+      totalStoreDebt += row.storeDebt
     }
 
     return {
-      totalGuests: guests.length,
+      totalGuests: preparedRows.length,
       activeTodayCount,
       departingTodayCount,
       withDebtCount,
@@ -98,42 +150,24 @@ export function usePersonasRegistros() {
       totalStoreDebt,
       grandTotalDebt: totalLodgingDebt + totalStoreDebt,
     }
-  }, [checkedOutKeys, guests])
+  }, [preparedRows])
 
-  const visibleRows = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
+  const visibleEntries = useMemo(() => {
+    const q = normalizeSearchText(deferredSearchQuery)
 
-    return guests.filter((g) => {
-      const checkedOut = isRegistroCheckedOut(g, checkedOutKeys)
-      const lodging = checkedOut ? 0 : g.receptionsTotal + g.reservesTotal
-      const store = checkedOut ? 0 : g.serviceRequestsTotal
-      const totalDebt = lodging + store
-      const company = companiesByPerson[g.internalKey]
-
-      if (filterMode === 'hoy') {
-        const hasActiveOrToday =
-          Boolean(g.isTodayActivity) ||
-          Boolean(g.roomNumber) ||
-          g.sourceKind !== 'registrado'
-        if (!hasActiveOrToday) return false
-      } else if (filterMode === 'salen_hoy') {
-        if (g.departureWindow !== 'hoy' || checkedOut) return false
-      } else if (filterMode === 'con_deuda') {
-        if (totalDebt <= 0) return false
-      }
-
+    return preparedRows.filter((row) => {
+      if (filterMode === 'hoy' && !row.hasTodayActivity) return false
+      if (filterMode === 'salen_hoy' && !row.departingToday) return false
+      if (filterMode === 'con_deuda' && row.grandTotal <= 0) return false
       if (!q) return true
-
-      return (
-        g.name.toLowerCase().includes(q) ||
-        g.documentNumber.toLowerCase().includes(q) ||
-        g.phoneNumber.toLowerCase().includes(q) ||
-        (g.roomNumber?.toLowerCase().includes(q) ?? false) ||
-        (company?.razonSocial.toLowerCase().includes(q) ?? false) ||
-        (company?.nit.toLowerCase().includes(q) ?? false)
-      )
+      return row.searchText.includes(q)
     })
-  }, [checkedOutKeys, companiesByPerson, filterMode, guests, searchQuery])
+  }, [deferredSearchQuery, filterMode, preparedRows])
+
+  const visibleRows = useMemo(
+    () => visibleEntries.map((entry) => entry.guest),
+    [visibleEntries]
+  )
 
   const handleOpenInvoiceModal = useCallback((guest: RegistroHuespedItem) => {
     setInvoiceModalGuest(guest)
@@ -218,6 +252,7 @@ export function usePersonasRegistros() {
 
   return {
     guests,
+    visibleEntries,
     visibleRows,
     kpis,
     loading,

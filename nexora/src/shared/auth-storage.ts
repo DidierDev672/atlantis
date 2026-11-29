@@ -511,6 +511,112 @@ export function getAllowedHeadquarters(): AllowedHeadquarterItem[] {
     .filter((item) => item.id.length > 0)
 }
 
+const SUPER_ADMIN_ROLE_TOKENS = new Set(['super_admin', 'superadmin', 'soporte'])
+const ADMIN_ROLE_TOKENS = new Set(['admin', 'administrador'])
+const MANAGER_ROLE_TOKENS = new Set(['manager', 'gerente', 'gerente_sede'])
+const RECEPTION_ROLE_TOKENS = new Set(['reception', 'recepcion', 'recepcionista'])
+
+const SINGLE_ROLE_KEYS = [
+  'role_name',
+  'roleName',
+  'role',
+  'Role',
+  'rol',
+  'Rol',
+  'cargo',
+  'Cargo',
+  'profile',
+  'Profile',
+  'perfil',
+  'Perfil',
+  'user_type',
+  'tipo_usuario',
+] as const
+
+const ARRAY_ROLE_KEYS = ['roles', 'role_names', 'roleNames'] as const
+
+function normalizeRoleToken(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+}
+
+function pushRoleTokens(rawValue: unknown, target: Set<string>): void {
+  if (typeof rawValue === 'string') {
+    const parts = rawValue.split(/[,;|+/]+|\s+y\s+|\s+and\s+/i)
+    for (const part of parts) {
+      const normalized = normalizeRoleToken(part)
+      if (normalized) target.add(normalized)
+    }
+    return
+  }
+
+  if (Array.isArray(rawValue)) {
+    for (const item of rawValue) {
+      pushRoleTokens(item, target)
+    }
+    return
+  }
+
+  if (rawValue && typeof rawValue === 'object') {
+    const record = rawValue as Record<string, unknown>
+    for (const key of ['name', 'role_name', 'roleName', 'role', 'rol', 'code']) {
+      if (typeof record[key] === 'string') {
+        pushRoleTokens(record[key], target)
+      }
+    }
+  }
+}
+
+/**
+ * Extrae y normaliza todos los roles asociados al usuario autenticado actual,
+ * soportando roles simples o combinados (string separado o arreglo).
+ */
+export function extractNormalizedUserRoles(
+  user: Record<string, unknown> | null = readAuthUser(),
+): Set<string> {
+  const tokens = new Set<string>()
+  if (!user) return tokens
+
+  for (const key of SINGLE_ROLE_KEYS) {
+    pushRoleTokens(user[key], tokens)
+  }
+  for (const key of ARRAY_ROLE_KEYS) {
+    pushRoleTokens(user[key], tokens)
+  }
+
+  return tokens
+}
+
+function getRoleFlags(user: Record<string, unknown> | null = readAuthUser()) {
+  const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : ''
+  const tokens = extractNormalizedUserRoles(user)
+
+  let hasSuperAdmin = email === 'soporte@nexora.com'
+  let hasAdmin = false
+  let hasManager = false
+  let hasReception = false
+
+  for (const token of tokens) {
+    if (SUPER_ADMIN_ROLE_TOKENS.has(token)) hasSuperAdmin = true
+    if (ADMIN_ROLE_TOKENS.has(token)) hasAdmin = true
+    if (MANAGER_ROLE_TOKENS.has(token)) hasManager = true
+    if (RECEPTION_ROLE_TOKENS.has(token)) hasReception = true
+  }
+
+  return {
+    user,
+    tokens,
+    hasSuperAdmin,
+    hasAdmin,
+    hasManager,
+    hasReception,
+  }
+}
+
 export function getCurrentUserRoleName(): string {
   const user = readAuthUser()
   if (!user) return 'admin'
@@ -522,32 +628,49 @@ export function getCurrentUserRoleName(): string {
 }
 
 export function isSuperAdminUser(): boolean {
-  const role = getCurrentUserRoleName()
-  if (role === 'super_admin' || role === 'superadmin' || role === 'soporte') {
-    return true
-  }
-  const user = readAuthUser()
-  const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : ''
-  return email === 'soporte@nexora.com'
+  return getRoleFlags().hasSuperAdmin
 }
 
 export function isReceptionUser(): boolean {
-  const role = getCurrentUserRoleName()
-  return role === 'reception' || role === 'recepcionista' || role === 'recepcion'
+  const { hasSuperAdmin, hasAdmin, hasManager, hasReception } = getRoleFlags()
+  return hasReception && !hasSuperAdmin && !hasAdmin && !hasManager
 }
 
 export function isAdminUser(): boolean {
-  if (isReceptionUser()) return false
-  if (isSuperAdminUser()) return true
-  const role = getCurrentUserRoleName()
-  return (
-    role === 'admin' ||
-    role === 'administrador' ||
-    role === 'manager' ||
-    role === 'gerente' ||
-    role === 'gerente_sede' ||
-    role === ''
-  )
+  const { user, tokens, hasSuperAdmin, hasAdmin, hasManager, hasReception } = getRoleFlags()
+  if (!user) return true
+  if (hasSuperAdmin || hasAdmin || hasManager) return true
+  if (hasReception) return false
+  return tokens.size === 0
+}
+
+/**
+ * Control de acceso para la página de Gestión Operativa:
+ * - Super admin
+ * - Administrador
+ * - Roles combinados con administrador + recepcionista
+ * - Recepcionista (visualiza únicamente la gestión de procesos operativos)
+ */
+export function canAccessGestionOperativaPage(
+  user: Record<string, unknown> | null = readAuthUser(),
+): boolean {
+  const { user: resolvedUser, hasSuperAdmin, hasAdmin, hasReception } = getRoleFlags(user)
+  if (!resolvedUser) return false
+  return hasSuperAdmin || hasAdmin || hasReception
+}
+
+/**
+ * Control de acceso estricto para gestión de roles y registro de personas
+ * dentro de Gestión Operativa:
+ * - Habilitado únicamente para Super admin, Administrador o roles combinados con Administrador.
+ * - Un recepcionista sin rol de administrador NO visualiza roles ni registro de personas.
+ */
+export function canManageRolesAndPersonasInGestion(
+  user: Record<string, unknown> | null = readAuthUser(),
+): boolean {
+  const { user: resolvedUser, hasSuperAdmin, hasAdmin } = getRoleFlags(user)
+  if (!resolvedUser) return false
+  return hasSuperAdmin || hasAdmin
 }
 
 export function canManageHeadquarters(): boolean {
@@ -566,6 +689,7 @@ export const ALL_ADMIN_ROUTES: readonly string[] = [
   'reservas',
   'personas',
   'servicios',
+  'gestion',
   'sedes',
   'cama',
   'tarifas',
@@ -584,6 +708,7 @@ export const RECEPTION_ALLOWED_ROUTES: readonly string[] = [
   'reservas',
   'personas',
   'servicios',
+  'gestion',
   'perfil',
 ] as const
 
@@ -592,21 +717,30 @@ export function getAllowedRoutesForCurrentUser(): readonly string[] {
     return RECEPTION_ALLOWED_ROUTES
   }
   if (isAdminUser()) {
-    return ALL_ADMIN_ROUTES
+    return canAccessGestionOperativaPage()
+      ? ALL_ADMIN_ROUTES
+      : ALL_ADMIN_ROUTES.filter((route) => route !== 'gestion')
   }
   const user = readAuthUser()
   if (user && Array.isArray(user.allowed_routes)) {
     const dynamicRoutes = user.allowed_routes.filter(
-      (r): r is string => typeof r === 'string' && r.trim().length > 0,
+      (r): r is string => typeof r === 'string' && r.trim().length > 0 && r !== 'gestion',
     )
     if (dynamicRoutes.length > 0) {
-      return dynamicRoutes
+      return canAccessGestionOperativaPage(user)
+        ? [...dynamicRoutes, 'gestion']
+        : dynamicRoutes
     }
   }
-  return ALL_ADMIN_ROUTES
+  return canAccessGestionOperativaPage(user)
+    ? ALL_ADMIN_ROUTES
+    : ALL_ADMIN_ROUTES.filter((route) => route !== 'gestion')
 }
 
 export function canAccessRoute(navId: string): boolean {
+  if (navId === 'gestion') {
+    return canAccessGestionOperativaPage()
+  }
   if (isAdminUser()) return true
   const allowed = getAllowedRoutesForCurrentUser()
   return allowed.includes(navId)

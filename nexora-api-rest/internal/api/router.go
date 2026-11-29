@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"net/http"
 	"time"
 
@@ -9,7 +8,6 @@ import (
 	authhttp "nexora-api-rest/internal/api/auth"
 	bedhttp "nexora-api-rest/internal/api/bed"
 	bedtypehttp "nexora-api-rest/internal/api/bedtype"
-	billinghttp "nexora-api-rest/internal/api/billing"
 	buildinghttp "nexora-api-rest/internal/api/building"
 	headquarterhttp "nexora-api-rest/internal/api/headquarter"
 	palettehttp "nexora-api-rest/internal/api/palette"
@@ -28,7 +26,6 @@ import (
 	authapp "nexora-api-rest/internal/application/auth"
 	bedapp "nexora-api-rest/internal/application/bed"
 	bedtypeapp "nexora-api-rest/internal/application/bedtype"
-	billingapp "nexora-api-rest/internal/application/billing"
 	buildingapp "nexora-api-rest/internal/application/building"
 	headquarterapp "nexora-api-rest/internal/application/headquarter"
 	paletteapp "nexora-api-rest/internal/application/palette"
@@ -44,7 +41,6 @@ import (
 	subheadquarterapp "nexora-api-rest/internal/application/subheadquarter"
 	userapp "nexora-api-rest/internal/application/user"
 	"nexora-api-rest/internal/domain"
-	"nexora-api-rest/internal/domain/billing"
 	"nexora-api-rest/internal/infrastructure/auth"
 	"nexora-api-rest/internal/infrastructure/ids"
 	"nexora-api-rest/internal/infrastructure/password"
@@ -57,36 +53,16 @@ import (
 	"nexora-api-rest/internal/rolelimit"
 	"nexora-api-rest/internal/serviceassignment"
 	"nexora-api-rest/internal/servicerequest"
+	"nexora-api-rest/internal/staycheckout"
 	"nexora-api-rest/internal/userlimit"
 	"nexora-api-rest/usecase"
 )
 
-// serviceRequestBillingBridge adapts servicerequest status changes into billing snapshots without package coupling.
-type serviceRequestBillingBridge struct {
-	billingUC *billingapp.UseCase
-}
-
-func (b serviceRequestBillingBridge) OnServiceRequestStatusChanged(ctx context.Context, sr servicerequest.ServiceRequest) error {
-	if b.billingUC == nil {
-		return nil
-	}
-	return b.billingUC.PostServiceRequestCharge(ctx, domain.StayID(sr.StayID), billingapp.ServiceRequestSnapshot{
-		ID:          string(sr.ID),
-		OrderNumber: sr.OrderNumber,
-		Status:      string(sr.Status),
-		Currency:    sr.Currency,
-		PersonID:    domain.PersonID(sr.PersonID),
-		Subtotal:    billing.MoneyFromMajorUnits(sr.Subtotal),
-		Taxes:       billing.MoneyFromMajorUnits(sr.Taxes),
-		Total:       billing.MoneyFromMajorUnits(sr.Total),
-	})
-}
-
 // NewRouter wires the whole onion and exposes the /roles, /palette,
 // /headquarters, /sub-headquarters, /users, /permission-assignment, /login,
 // /room-types, /rooms, /building, /reserve, /stays, /rates, /room_tariffs,
-// /menu-category, /item-menu, /service-request, /service-assignments, /guest-attendant and /folios vertical slices.
-func NewRouter(roleRepo domain.RoleRepository, headquarterRepo domain.HeadquarterRepository, subHeadquarterRepo domain.SubHeadquarterRepository, paletteRepo domain.PaletteRepository, userRepo domain.UserRepository, permissionAssignmentRepo domain.PermissionAssignmentRepository, roomTypeRepo domain.RoomTypeRepository, roomRepo domain.RoomRepository, buildingRepo domain.BuildingRepository, bedTypeRepo domain.BedTypeRepository, bedRepo domain.BedRepository, personRepo domain.PersonRepository, reserveRepo domain.ReserveRepository, stayRepo domain.StayRepository, rateRepo domain.RateRepository, roomTariffRepo domain.RoomTariffRepository, auditRepo domain.AuditRepository, moduleRepo externaldomain.ModuleRepository, resourceRepo externaldomain.ResourceRepository, permissionResourceRepo externaldomain.PermissionResourceRepository, menuCategoryRepo menucategory.Repository, itemMenuRepo itemmenu.Repository, serviceRequestRepo servicerequest.Repository, serviceAssignmentRepo serviceassignment.Repository, guestAttendantRepo guestattendant.Repository, rolePermissionRepo externaldomain.RolePermissionRepository, roleLimitRepo rolelimit.Repository, userLimitRepo userlimit.Repository, jwtSecret string, folioRepos ...billing.FolioRepository) http.Handler {
+// /menu-category, /item-menu, /service-request, /service-assignments and /guest-attendant vertical slices.
+func NewRouter(roleRepo domain.RoleRepository, headquarterRepo domain.HeadquarterRepository, subHeadquarterRepo domain.SubHeadquarterRepository, paletteRepo domain.PaletteRepository, userRepo domain.UserRepository, permissionAssignmentRepo domain.PermissionAssignmentRepository, roomTypeRepo domain.RoomTypeRepository, roomRepo domain.RoomRepository, buildingRepo domain.BuildingRepository, bedTypeRepo domain.BedTypeRepository, bedRepo domain.BedRepository, personRepo domain.PersonRepository, reserveRepo domain.ReserveRepository, stayRepo domain.StayRepository, rateRepo domain.RateRepository, roomTariffRepo domain.RoomTariffRepository, auditRepo domain.AuditRepository, moduleRepo externaldomain.ModuleRepository, resourceRepo externaldomain.ResourceRepository, permissionResourceRepo externaldomain.PermissionResourceRepository, menuCategoryRepo menucategory.Repository, itemMenuRepo itemmenu.Repository, serviceRequestRepo servicerequest.Repository, serviceAssignmentRepo serviceassignment.Repository, guestAttendantRepo guestattendant.Repository, rolePermissionRepo externaldomain.RolePermissionRepository, roleLimitRepo rolelimit.Repository, userLimitRepo userlimit.Repository, jwtSecret string, stayCheckoutRepos ...staycheckout.Repository) http.Handler {
 	roleHandler := &rolehttp.Handler{
 		Creator: roleapp.NewCreateRoleUseCase(roleRepo, ids.RandomID{}),
 		Lister:  roleapp.NewListRolesUseCase(roleRepo),
@@ -243,15 +219,6 @@ func NewRouter(roleRepo domain.RoleRepository, headquarterRepo domain.Headquarte
 		InactiveTariffsInUseList: auditapp.NewInactiveTariffsInUseUseCase(auditRepo),
 	}
 
-	var billingHTTP *billinghttp.Handler
-	srUseCase := servicerequest.NewUseCase(serviceRequestRepo, nil, nil)
-	if len(folioRepos) > 0 && folioRepos[0] != nil {
-		pricer := billingapp.NewRoomTariffPricer(roomRepo, roomTypeRepo)
-		billingUC := billingapp.NewUseCase(folioRepos[0], stayRepo, reserveRepo, pricer, ids.RandomID{}, nil)
-		billingHTTP = billinghttp.NewHandler(billingUC)
-		srUseCase.WithStatusListener(serviceRequestBillingBridge{billingUC: billingUC})
-	}
-
 	moduleHTTP := handler.NewModuleHTTP(usecase.NewModuleService(moduleRepo))
 	resourceHTTP := handler.NewResourceHTTP(usecase.NewResourceService(resourceRepo))
 	permissionResourceHTTP := handler.NewPermissionResourceHTTP(usecase.NewPermissionResourceService(permissionResourceRepo))
@@ -260,9 +227,13 @@ func NewRouter(roleRepo domain.RoleRepository, headquarterRepo domain.Headquarte
 	userLimitHTTP := userlimit.NewHandler(userlimit.NewUseCase(userLimitRepo, nil))
 	menuCategoryHTTP := menucategory.NewHandler(menucategory.NewUseCase(menuCategoryRepo, nil, nil))
 	itemMenuHTTP := itemmenu.NewHandler(itemmenu.NewUseCase(itemMenuRepo, nil, nil))
-	serviceRequestHTTP := servicerequest.NewHandler(srUseCase)
+	serviceRequestHTTP := servicerequest.NewHandler(servicerequest.NewUseCase(serviceRequestRepo, nil, nil))
 	serviceAssignmentHTTP := serviceassignment.NewHandler(serviceassignment.NewUseCase(serviceAssignmentRepo, nil, nil))
 	guestAttendantHTTP := guestattendant.NewHandler(guestattendant.NewUseCase(guestAttendantRepo, nil, nil, nil, nil))
+	var stayCheckoutHTTP *staycheckout.Handler
+	if len(stayCheckoutRepos) > 0 && stayCheckoutRepos[0] != nil {
+		stayCheckoutHTTP = staycheckout.NewHandler(staycheckout.NewUseCase(stayCheckoutRepos[0], nil, nil))
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /login", authHandler.Login)
@@ -374,7 +345,28 @@ func NewRouter(roleRepo domain.RoleRepository, headquarterRepo domain.Headquarte
 	mux.HandleFunc("GET /stay", stayHandler.List)
 	mux.HandleFunc("GET /stays/{id}", stayHandler.Get)
 	mux.HandleFunc("GET /stay/{id}", stayHandler.Get)
-	mux.HandleFunc("GET /stay/reception/{room_id}", stayHandler.Reception)
+	// Despachador unificado de 3 segmentos bajo GET /stay/... para soportar tanto
+	// GET /stay/reception/{room_id} como GET /stay/{stay_id}/checkout sin conflicto de patrones en ServeMux.
+	mux.HandleFunc("GET /stay/{first}/{second}", func(w http.ResponseWriter, r *http.Request) {
+		first := r.PathValue("first")
+		second := r.PathValue("second")
+		if first == "reception" && second != "checkout" {
+			r.SetPathValue("room_id", second)
+			stayHandler.Reception(w, r)
+			return
+		}
+		if second == "checkout" && stayCheckoutHTTP != nil {
+			r.SetPathValue("stay_id", first)
+			stayCheckoutHTTP.GetByStay(w, r)
+			return
+		}
+		if first == "reception" {
+			r.SetPathValue("room_id", second)
+			stayHandler.Reception(w, r)
+			return
+		}
+		http.NotFound(w, r)
+	})
 	mux.HandleFunc("GET /stays_person/{stay_id}", stayHandler.StayPersons)
 	mux.HandleFunc("GET /stay_person/{stay_id}", stayHandler.StayPersons)
 	mux.HandleFunc("PUT /stays/{id}", stayHandler.Update)
@@ -441,8 +433,8 @@ func NewRouter(roleRepo domain.RoleRepository, headquarterRepo domain.Headquarte
 	serviceAssignmentHTTP.Register(mux)
 	// Guest Attendants: registra POST, GET, PUT, DELETE para /guest-attendant
 	guestAttendantHTTP.Register(mux)
-	if billingHTTP != nil {
-		billingHTTP.Register(mux)
+	if stayCheckoutHTTP != nil {
+		stayCheckoutHTTP.Register(mux)
 	}
 
 	return corsMiddleware(rateLimitMiddleware(authContextMiddleware(tokenGen, userRepo, roleRepo, mux)))

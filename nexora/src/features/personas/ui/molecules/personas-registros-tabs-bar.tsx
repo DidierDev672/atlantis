@@ -4,10 +4,9 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faCalendarCheck,
   faFileInvoiceDollar,
-  faUserPlus,
 } from '@fortawesome/free-solid-svg-icons'
 
-export type PersonasPageTab = 'facturas' | 'registros' | 'nuevo'
+export type PersonasPageTab = 'facturas' | 'registros'
 
 export interface PersonasRegistrosTabsBarProps {
   activeTab: PersonasPageTab
@@ -25,7 +24,6 @@ const TABS: ReadonlyArray<{
     icon: faCalendarCheck,
   },
   { id: 'facturas', label: 'Factura', icon: faFileInvoiceDollar },
-  { id: 'nuevo', label: 'Registrar nueva persona', icon: faUserPlus },
 ]
 
 /**

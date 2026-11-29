@@ -1,7 +1,7 @@
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faDoorOpen, faThumbTack } from '@fortawesome/free-solid-svg-icons'
+import { faDoorOpen, faListCheck, faThumbTack } from '@fortawesome/free-solid-svg-icons'
 import type { NavId } from '../navigation'
 import {
   BedIcon,
@@ -22,7 +22,10 @@ import {
 } from '../icons'
 import { SidebarNavItem } from '../molecules/sidebar-nav-item'
 import { DEFAULT_HOTEL_LOGO, useTemaStore } from '../../../tema/application/tema-store'
-import { canAccessRoute } from '../../../../shared/auth-storage'
+import {
+  canAccessRoute,
+  canManageRolesAndPersonasInGestion,
+} from '../../../../shared/auth-storage'
 import { cn } from '../lib/cn'
 
 const NAV_ICONS: Record<NavId, ReactNode> = {
@@ -42,6 +45,7 @@ const NAV_ICONS: Record<NavId, ReactNode> = {
   configuracion: <SettingsIcon className="size-[18px]" />,
   perfil: <UserIcon className="size-[18px]" />,
   servicios: <UtensilsIcon className="size-[18px]" />,
+  gestion: <FontAwesomeIcon icon={faListCheck} className="size-[18px]" aria-hidden="true" />,
 }
 
 interface OperacionNavItem {
@@ -93,6 +97,8 @@ function SidebarBody({
   }, [])
 
   const showHome = canAccessRoute('home')
+  const showGestion = canAccessRoute('gestion')
+  const canManageTalent = canManageRolesAndPersonasInGestion()
   const showConfiguracion = canAccessRoute('configuracion')
   const visibleOperacionItems = OPERACION_NAV_ITEMS.filter((item) =>
     canAccessRoute(item.id),
@@ -201,7 +207,18 @@ function SidebarBody({
           />
         ))}
 
-        {/* 3. Configuración (solo para roles administrativos) */}
+        {/* 3. Procesos / Gestión operativa */}
+        {showGestion && (
+          <SidebarNavItem
+            active={activeId === 'gestion'}
+            icon={NAV_ICONS.gestion}
+            label={canManageTalent ? 'Gestión operativa' : 'Procesos operativos'}
+            collapsed={collapsed}
+            onClick={() => onNavigate('gestion')}
+          />
+        )}
+
+        {/* 4. Configuración (solo para roles administrativos) */}
         {showConfiguracion && (
           <SidebarNavItem
             active={activeId === 'configuracion'}
@@ -270,6 +287,16 @@ export function Sidebar({
   }, [open, onClose])
 
   const isExpandedDesktop = pinned || isHovered
+
+  // Expone el ancho actual del sidebar en escritorio para que drawers expandidos respeten su espacio
+  useEffect(() => {
+    const offset = isExpandedDesktop ? '16rem' : '5rem'
+    document.documentElement.style.setProperty('--nx-sidebar-offset', offset)
+
+    return () => {
+      document.documentElement.style.removeProperty('--nx-sidebar-offset')
+    }
+  }, [isExpandedDesktop])
 
   const handleTogglePin = () => {
     if (pinned) {

@@ -32,6 +32,7 @@
   --nx-ink-soft: #b3a68f;
   --nx-sidebar: #442817;
   --nx-sidebar-hover: rgba(255, 253, 248, 0.08);
+  --nx-sidebar-offset: 0px;
   --nx-cream: #f5ecde;
 }
 

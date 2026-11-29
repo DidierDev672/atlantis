@@ -39,6 +39,7 @@ export const MODULO_A_CATEGORIA: Record<NavId, ModuloCategoria> = {
   personas: 'accesos',
   usuarios: 'accesos',
   recursos: 'accesos',
+  gestion: 'accesos',
 
   // 4. Sistema
   auditoria: 'sistema',
@@ -82,7 +83,7 @@ export const GRUPOS_CONFIGURACION: readonly GrupoModulosConfiguracion[] = [
     descripcion: 'Directorio de personas, operadores del sistema y políticas de asignación de permisos.',
     badge: 'Seguridad & Permisos',
     iconName: 'ShieldIcon',
-    modulosIds: ['personas', 'usuarios', 'recursos'],
+    modulosIds: ['gestion', 'personas', 'usuarios', 'recursos'],
   },
   {
     categoria: 'sistema',
