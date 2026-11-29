@@ -20,6 +20,7 @@ import (
 	"nexora-api-rest/internal/rolelimit"
 	"nexora-api-rest/internal/serviceassignment"
 	"nexora-api-rest/internal/servicerequest"
+	"nexora-api-rest/internal/staycheckout"
 	"nexora-api-rest/internal/userlimit"
 )
 
@@ -132,7 +133,7 @@ func Run() error {
 	serviceRequestRepo := servicerequest.NewPostgresRepository(conn)
 	serviceAssignmentRepo := serviceassignment.NewPostgresRepository(conn)
 	guestAttendantRepo := guestattendant.NewPostgresRepository(conn)
-	folioRepo := postgres.NewFolioRepository(conn)
+	stayCheckoutRepo := staycheckout.NewPostgresRepository(conn)
 
 	router := api.NewRouter(
 		roleRepo,
@@ -164,7 +165,7 @@ func Run() error {
 		roleLimitRepo,
 		userLimitRepo,
 		jwtSecret,
-		folioRepo,
+		stayCheckoutRepo,
 	)
 
 	server := &http.Server{

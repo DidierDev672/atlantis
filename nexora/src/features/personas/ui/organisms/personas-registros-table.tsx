@@ -7,20 +7,15 @@ import {
   InfiniteScroll,
   InfiniteScrollEnd,
 } from '../../../../shared/ui/InfiniteScroll'
-import type { DatosEmpresaFacturacion } from '../../domain/facturacion-empresa-storage'
-import {
-  isRegistroCheckedOut,
-  type RegistroHuespedItem,
-} from '../../domain/registro-huesped'
+import type { PreparedRegistroRow } from '../../application/use-personas-registros'
+import type { RegistroHuespedItem } from '../../domain/registro-huesped'
 import { PersonaRegistroMobileCard } from '../molecules/persona-registro-mobile-card'
 import { PersonaRegistroTableRow } from '../molecules/persona-registro-table-row'
 
 export interface PersonasRegistrosTableProps {
-  rows: RegistroHuespedItem[]
+  entries: ReadonlyArray<PreparedRegistroRow>
   loading: boolean
   isDesktopTable: boolean
-  checkedOutKeys: ReadonlySet<string>
-  companiesByPerson: Record<string, DatosEmpresaFacturacion>
   onOpenInvoiceModal: (guest: RegistroHuespedItem) => void
   onSelectAccount: (internalKey: string) => void
   onResetFilters: () => void
@@ -28,14 +23,12 @@ export interface PersonasRegistrosTableProps {
 
 /**
  * Organismo: Listado de registros en escritorio (tabla) y móvil/tablet (tarjetas)
- * con paginación incremental mediante `InfiniteScroll` para evitar exceso de nodos DOM.
+ * con paginación incremental mediante `InfiniteScroll` sin doble render al filtrar.
  */
 export const PersonasRegistrosTable = memo(function PersonasRegistrosTable({
-  rows,
+  entries,
   loading,
   isDesktopTable,
-  checkedOutKeys,
-  companiesByPerson,
   onOpenInvoiceModal,
   onSelectAccount,
   onResetFilters,
@@ -45,23 +38,28 @@ export const PersonasRegistrosTable = memo(function PersonasRegistrosTable({
   } = useDeviceResourceProfile()
   const batchSize = Math.max(12, personsPageLimit || 18)
 
-  const [visibleCount, setVisibleCount] = useState(batchSize)
-  const [prevRows, setPrevRows] = useState(rows)
+  const [pagination, setPagination] = useState<{
+    forEntries: ReadonlyArray<PreparedRegistroRow> | null
+    count: number
+  }>({ forEntries: null, count: batchSize })
 
-  if (prevRows !== rows) {
-    setPrevRows(rows)
-    setVisibleCount(batchSize)
-  }
-
-  const visibleSlice = rows.slice(0, visibleCount)
-  const hasMore = visibleCount < rows.length
+  const visibleCount =
+    pagination.forEntries === entries ? pagination.count : batchSize
+  const visibleSlice = entries.slice(0, visibleCount)
+  const hasMore = visibleCount < entries.length
 
   const handleLoadMore = useCallback(() => {
     if (!hasMore) return
-    setVisibleCount((prev) => Math.min(prev + batchSize, rows.length))
-  }, [batchSize, hasMore, rows.length])
+    setPagination((prev) => {
+      const current = prev.forEntries === entries ? prev.count : batchSize
+      return {
+        forEntries: entries,
+        count: Math.min(current + batchSize, entries.length),
+      }
+    })
+  }, [batchSize, entries, hasMore])
 
-  if (loading && rows.length === 0) {
+  if (loading && entries.length === 0) {
     return (
       <div className="border-line bg-panel rounded-2xl border p-8 shadow-xs">
         <Loading
@@ -77,7 +75,7 @@ export const PersonasRegistrosTable = memo(function PersonasRegistrosTable({
     )
   }
 
-  if (rows.length === 0) {
+  if (entries.length === 0) {
     return (
       <div className="border-line bg-panel flex flex-col items-center justify-center rounded-2xl border px-6 py-14 text-center shadow-2xs">
         <span className="bg-primary/10 text-primary mb-3 grid size-12 place-items-center rounded-2xl">
@@ -111,34 +109,26 @@ export const PersonasRegistrosTable = memo(function PersonasRegistrosTable({
       hasMore={hasMore}
       isLoading={false}
       endMessage={
-        rows.length > batchSize ? (
+        entries.length > batchSize ? (
           <InfiniteScrollEnd label="Todos los registros cargados" />
         ) : undefined
       }
     >
       {!isDesktopTable ? (
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          {visibleSlice.map((guest) => {
-            const isCheckedOut = isRegistroCheckedOut(guest, checkedOutKeys)
-            const lodgingDebt = isCheckedOut
-              ? 0
-              : guest.receptionsTotal + guest.reservesTotal
-            const storeDebt = isCheckedOut ? 0 : guest.serviceRequestsTotal
-
-            return (
-              <PersonaRegistroMobileCard
-                key={guest.internalKey}
-                guest={guest}
-                isCheckedOut={isCheckedOut}
-                lodgingDebt={lodgingDebt}
-                storeDebt={storeDebt}
-                grandTotal={lodgingDebt + storeDebt}
-                companyData={companiesByPerson[guest.internalKey]}
-                onOpenInvoiceModal={onOpenInvoiceModal}
-                onSelectAccount={onSelectAccount}
-              />
-            )
-          })}
+          {visibleSlice.map((entry) => (
+            <PersonaRegistroMobileCard
+              key={entry.guest.internalKey}
+              guest={entry.guest}
+              isCheckedOut={entry.isCheckedOut}
+              lodgingDebt={entry.lodgingDebt}
+              storeDebt={entry.storeDebt}
+              grandTotal={entry.grandTotal}
+              companyData={entry.companyData}
+              onOpenInvoiceModal={onOpenInvoiceModal}
+              onSelectAccount={onSelectAccount}
+            />
+          ))}
         </div>
       ) : (
         <div className="border-line bg-panel overflow-hidden rounded-2xl border shadow-xs">
@@ -159,32 +149,19 @@ export const PersonasRegistrosTable = memo(function PersonasRegistrosTable({
                 </tr>
               </thead>
               <tbody className="divide-line divide-y">
-                {visibleSlice.map((guest) => {
-                  const isCheckedOut = isRegistroCheckedOut(
-                    guest,
-                    checkedOutKeys
-                  )
-                  const lodgingDebt = isCheckedOut
-                    ? 0
-                    : guest.receptionsTotal + guest.reservesTotal
-                  const storeDebt = isCheckedOut
-                    ? 0
-                    : guest.serviceRequestsTotal
-
-                  return (
-                    <PersonaRegistroTableRow
-                      key={guest.internalKey}
-                      guest={guest}
-                      isCheckedOut={isCheckedOut}
-                      lodgingDebt={lodgingDebt}
-                      storeDebt={storeDebt}
-                      grandTotal={lodgingDebt + storeDebt}
-                      companyData={companiesByPerson[guest.internalKey]}
-                      onOpenInvoiceModal={onOpenInvoiceModal}
-                      onSelectAccount={onSelectAccount}
-                    />
-                  )
-                })}
+                {visibleSlice.map((entry) => (
+                  <PersonaRegistroTableRow
+                    key={entry.guest.internalKey}
+                    guest={entry.guest}
+                    isCheckedOut={entry.isCheckedOut}
+                    lodgingDebt={entry.lodgingDebt}
+                    storeDebt={entry.storeDebt}
+                    grandTotal={entry.grandTotal}
+                    companyData={entry.companyData}
+                    onOpenInvoiceModal={onOpenInvoiceModal}
+                    onSelectAccount={onSelectAccount}
+                  />
+                ))}
               </tbody>
             </table>
           </div>

@@ -1,6 +1,6 @@
 # Convenciones y Arquitectura de Frontend (Nexora)
 
-Guía de arquitectura y optimización para agentes de IA y desarrolladores que extiendan el proyecto en React + TypeScript sin romper las reglas estructurales ni degradar rendimiento.
+Guía de arquitectura, UX y optimización para agentes de IA y desarrolladores que extiendan el proyecto en **React + TypeScript** sin romper las reglas estructurales ni degradar el rendimiento.
 
 ---
 
@@ -16,6 +16,8 @@ Ejemplo real en `src/features/tema/`:
 - `application/` → `get-palettes.ts`, `palette-theme.ts`, `tema-store.ts` (casos de uso y orquestación; solo dependen de `domain/`).
 - `infrastructure/` → `api-palette-repository.ts` (adaptadores HTTP, almacenamiento, detección de red/hardware).
 - `ui/` → `tema-page.tsx`, `atoms/`, `molecules/`, `organisms/`, `lib/` (única capa que conoce React).
+
+**Comunicación permitida entre slices:** Cuando dos features deban colaborar, compartir tipos, utilidades o hooks transversales mediante `src/shared/` o exportar únicamente a través de un barrel público (`index.ts`), evitando importar rutas internas (`domain/`, `infrastructure/` o `ui/` privados) de otro slice.
 
 ### Principios SOLID
 
@@ -45,8 +47,8 @@ Ejemplo real en `src/features/tema/`:
 
 Todo componente y función pesada o secundaria debe cumplir obligatoriamente:
 
-1. **`React.memo`:** Envolver todos los componentes UI exportados con `memo(...)` para evitar re-renders innecesarios (junto con `useCallback` y `useMemo` cuando se pasen handlers u objetos derivados).
-2. **`React.lazy` + `async / await` + `try / catch`:** Cargar de forma perezosa vistas, pestañas, modales, drawers, overlays y componentes con peso visual (p. ej. animaciones o 3D) mediante `lazy(async () => { try { ... } catch { ... } })` con fallback seguro y `<Suspense>` en el punto de renderizado.
+1. **`React.memo` con props estables:** Envolver los componentes UI exportados con `memo(...)` y estabilizar callbacks/objetos derivados con `useCallback` y `useMemo` (evitar lambdas inline u objetos literales nuevos en cada render al invocar hijos memoizados).
+2. **`React.lazy` + `async / await` + `try / catch`:** Cargar de forma perezosa vistas, pestañas, modales, drawers, overlays y componentes con peso visual (p. ej. animaciones o 3D) mediante `lazy(async () => { try { ... } catch { ... } })` con `<Suspense>` en el punto de renderizado y un fallback legible si falla la carga (evitando pantallas en blanco silenciosas).
 3. **Funciones bajo demanda:** Las operaciones de datos, importaciones dinámicas (`import(...)`) y transformaciones costosas deben ejecutarse de forma asíncrona con `async / await` y manejo de errores `try / catch` únicamente cuando el usuario o la vista activa los necesite.
 
 ```tsx
@@ -56,11 +58,31 @@ const LazyDetalleModal = lazy<ComponentType<DetalleModalProps>>(async () => {
     return { default: mod.DetalleModal };
   } catch (error) {
     console.error('Error cargando DetalleModal:', error);
-    const Fallback: ComponentType<DetalleModalProps> = () => null;
+    const Fallback: ComponentType<DetalleModalProps> = () => (
+      <div role="alert" className="rounded-xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger">
+        No fue posible cargar esta vista. Recarga la página e inténtalo de nuevo.
+      </div>
+    );
     return { default: Fallback };
   }
 });
 ```
+
+### 2.4 Componentes Reutilizables para Formularios, Filtros, Endpoints y Feedback
+
+Todo desarrollo o refactorización que incluya formularios, filtros, acciones HTTP o estados de respuesta debe reutilizar estos componentes y utilidades del proyecto:
+
+- **Formularios y filtros:**
+  - `RecursosDropdown` (`src/features/recursos/ui/molecules/recursos-dropdown.tsx`) para selectores simples o múltiples conectados a catálogos y filtros.
+  - `Input` (`src/shared/ui/Input.tsx`) para entradas de texto, números, contraseñas, iconos, pistas (`hint`) y errores de validación.
+- **Consumo de Endpoints y Actions:**
+  - Validar siempre el código HTTP de respuesta mediante `src/shared/lib/status-code-validator.ts` (`validateStatusCode`).
+  - Balancear la carga y tolerancia a fallos de peticiones mediante `src/features/reservas/infrastructure/api-load-balancer.ts` (`executeBalancedRequest`).
+- **Estados de carga por método HTTP:**
+  - **Métodos `GET`:** visualizar `Loading` desde `src/shared/loading` (junto con `useDelayVisibility` cuando aplique).
+  - **Métodos `POST` y `PUT`:** visualizar `Rocket` (`src/shared/rocket/organisms/Rocket.tsx`) durante el envío o actualización.
+- **Sistema de alarmas, advertencia, error o éxito:**
+  - Utilizar `PlanetAlert` (`src/shared/alert/organisms/PlanetAlert.tsx`) como componente estándar de retroalimentación visual, aprovechando las `alertProps` generadas por `status-code-validator.ts`.
 
 ---
 
@@ -90,28 +112,69 @@ Todo módulo nuevo o modificado debe consultar el perfil unificado de hardware y
 
 ---
 
-## 4. Tokens de Diseño y Mensajes
+## 4. Tokens de Diseño, Estética Visual y Mensajes
 
-### Paleta y tipografía centralizadas
+### Paleta, tipografía y animaciones centralizadas
 
-- **Colores** (`src/design-tokens/colors.ts`): `primary` (`#5a311f`), `secondary` (`#67543e`), `neutral` (`#6d6e76`), `surface` (`#d4c7b7`), `danger` (`#9c3b31`) y `brandDefaults`.
+- **Colores de marca** (`src/design-tokens/colors.ts`): `primary` (`#5a311f`), `secondary` (`#67543e`), `neutral` (`#6d6e76`), `surface` (`#d4c7b7`), `danger` (`#9c3b31`) y `brandDefaults`. Dominan superficies, estructura, tipografía y acciones principales.
+- **Colores semánticos operativos** (para estados en recepción, folios y habitaciones): verde (`disponible` / `pagado`), rojo (`ocupada` / `vencida`), ámbar (`aviso` / `por vencer`), azul (`selección` / `información`). El estado nunca depende solo del color: acompañar con punto o ícono más texto.
 - **Tipografía** (`src/design-tokens/typography.ts`): `Poppins`, pesos `regular` (400), `medium` (500), `semibold` (600) y `bold` (700).
 - **Animaciones** (`src/design-tokens/motion.ts`): importar variantes reutilizables en lugar de duplicar definiciones por módulo.
 
-### Copywriting en mensajes de éxito, error y advertencia
+### Copywriting y alertas de éxito, error y advertencia
 
+- **Componente visual estándar:** Presentar alarmas, advertencias, errores y confirmaciones de éxito mediante `PlanetAlert` (`src/shared/alert/organisms/PlanetAlert.tsx`).
 - **Éxito:** Confirmar la acción concreta realizada con el mismo verbo del botón (ej. `"Guardado"`).
-- **Error:** No culpar al usuario ni exponer stack traces técnicos; explicar qué ocurrió y el siguiente paso claro, validando respuestas HTTP con `src/shared/lib/status-code-validator.ts`.
+- **Error:** No culpar al usuario ni exponer stack traces técnicos; explicar qué ocurrió y el siguiente paso claro (ej. `"El monto supera el saldo de $ X"`), validando respuestas HTTP con `src/shared/lib/status-code-validator.ts`.
 - **Advertencia:** Anticipar la consecuencia en tono neutral y ofrecer una acción clara antes de continuar.
 
 ---
 
-## 5. Verificación del Proyecto
+## 5. UX para Recepción de Hotel (Nexora)
 
-Scripts reales definidos en `package.json` y comprobación de tipos:
+**Regla de oro:** Toda decisión de diseño en módulos operativos (habitaciones, reservas, check-in, check-out, folios, cobros, facturas, constancias, room service y aseo) debe hacer más rápido, claro y menos propenso a errores el trabajo de un recepcionista que atiende de pie, con prisa, a veces en tablet y con poca luz. Si no ayuda a eso, se descarta.
+
+### Principios operativos
+
+1. **Lo urgente primero:** Ordenar por lo que exige acción (`llegan hoy`, `salen hoy`, `saldo pendiente`, `novedades`), no solo por número de habitación.
+2. **Una acción principal por vista:** Un solo botón destacado; las acciones secundarias van en contorno, enlace o menú contextual.
+3. **El dato clave en grande:** Número de habitación, saldo por cobrar y fecha de salida destacados; lo secundario, pequeño y neutro.
+4. **Menos clics:** Preferir chips frente a `<select>` cuando hay pocas opciones, ofrecer valores sugeridos y conservar selecciones al `"Registrar y agregar otra"`.
+5. **Pestañas solo cuando separen sub-vistas:** No usar pestañas dentro de drawers o modales simples; emplearlas únicamente en páginas que agrupan módulos solicitados por el usuario (desmontando siempre las inactivas según la sección `3.2`).
+6. **Confirmar lo irreversible o financiero:** Check-out, cierre de folio y anulaciones muestran siempre el monto antes de confirmar.
+7. **Pocas decoraciones y consistencia visual:** Fondos neutros, superficies planas, bordes de `0.5 px`, radios de `12–16 px` en tarjetas y píldoras en botones/chips; evitar cajas dentro de cajas y datos duplicados.
+
+### Patrones por pantalla y criterios táctiles
+
+- **Lista de habitaciones:** Barra de filtros fija (estado, edificio, piso, tipo) con `"Limpiar"` y contador `"Mostrando X de Y"`; acordeón por piso con badges clicables (`Disponible N`, `Ocupado N`) y buscador interno.
+- **Lista de reservas o salidas:** Tarjetas o filas agrupadas por día con chips con contador, buscador por huésped/habitación y botón de acción directa.
+- **Drawer o modal de detalle:** Estado en el encabezado junto al número; orden claro: huésped → estadía en línea de tiempo (`entrada → salida` con hora y duración) → pago/saldo → aseo, con la acción principal fija al pie.
+- **Formulario de registro:** Pasos numerados (ubicación, tipo, estado, precio), chips para edificio/piso/estado, tarjetas de tipo con tarifa y vista previa en vivo.
+- **Folio, cobro, facturas y constancia de salida:** Saldo en grande, desglose (cargos, depósito, pagos), cierre solo con saldo cero; separación clara entre contado y crédito en cartera; constancia de salida imprimible aclarando que no reemplaza la factura.
+- **Accesibilidad, botones y formato:** Áreas táctiles mínimas de `36–40 px`, contraste mínimo `4.5:1` en texto secundario, iconos mínimos (o la librería indicada por el usuario, p. ej. Font Awesome) y botones con verbo en español con mayúscula inicial —salvo cuando el usuario pida explícitamente botones *icon-only*, los cuales deben incluir `aria-label` y `title`—. Mostrar zonas horarias explícitas (ej. `America/Bogota`) al formatear fechas UTC.
+
+### Revisión de contratos de API / JSON
+
+Al integrar respuestas JSON del backend, detectar y manejar explícitamente: unidades de dinero mezcladas, enums inconsistentes o con espacios, IDs sin datos expandidos (huésped/habitación), nombres ambiguos (ej. método de pago llamado `"depósito"`), fechas contradictorias o estados incompatibles con el flujo operativo.
+
+### Lista de verificación antes de entregar
+
+- ¿Se ve primero lo que exige acción y hay una sola acción principal clara por vista?
+- ¿Los estados tienen ícono/texto además de color y las acciones monetarias confirman el monto?
+- ¿Formularios/filtros usan `Input` y `RecursosDropdown`, los endpoints usan `status-code-validator.ts` + `api-load-balancer.ts`, `GET` usa `Loading`, `POST`/`PUT` usan `Rocket` y las alertas usan `PlanetAlert`?
+- ¿Los errores indican qué hacer y se respetó el contraste, área táctil y límite de líneas?
+- ¿Todos los flujos nuevos usan `useDeviceResourceProfile()`, `memo`, `lazy` y desmontaje limpio?
+
+---
+
+## 6. Verificación del Proyecto
+
+Ejecutar con Node LTS moderno (`>= 20`) los scripts reales definidos en `package.json` y comprobación de tipos:
 
 ```bash
 npx tsc -b
 npm run lint
 npm run build
 ```
+
+> Si existen errores de ESLint heredados en módulos no modificados, validar adicionalmente los archivos propios o modificados con `npx eslint <ruta-archivo>` hasta obtener 0 errores.

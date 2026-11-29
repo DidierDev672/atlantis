@@ -8,18 +8,24 @@ import {
 } from '../domain/configuracion'
 import { DASHBOARD_CARDS, type DashboardCardDefinition } from '../../dashboard/domain/dashboard-card'
 import type { NavId } from '../../dashboard/ui/navigation'
+import { canAccessRoute } from '../../../shared/auth-storage'
 
 export function useConfiguraciones() {
   const [categoriaActiva, setCategoriaActiva] = useState<ModuloCategoria>('todas')
   const [busqueda, setBusqueda] = useState('')
   const [preferencias, setPreferencias] = useState<PreferenciasHotel>(PREFERENCIAS_HOTEL_DEFAULT)
 
+  const accessibleCards = useMemo(
+    () => DASHBOARD_CARDS.filter((card) => canAccessRoute(card.id)),
+    [],
+  )
+
   // Mapa de tarjetas indexado por NavId para acceso O(1) y orden exacto por grupo
   const cardMap = useMemo(() => {
     const map = new Map<NavId, DashboardCardDefinition>()
-    DASHBOARD_CARDS.forEach((card) => map.set(card.id, card))
+    accessibleCards.forEach((card) => map.set(card.id, card))
     return map
-  }, [])
+  }, [accessibleCards])
 
   // Grupos organizados y filtrados según categoría activa y término de búsqueda
   const gruposFiltrados = useMemo((): GrupoModulosFiltrado[] => {
@@ -78,7 +84,7 @@ export function useConfiguraciones() {
     setBusqueda,
     modulosFiltrados,
     gruposFiltrados,
-    totalModulos: DASHBOARD_CARDS.length,
+    totalModulos: accessibleCards.length,
     preferencias,
     togglePreferencia,
     setSedePredeterminada,

@@ -14,7 +14,8 @@ export type NavId =
   | 'recursos'
   | 'configuracion'
   | 'perfil'
-  | 'servicios';
+  | 'servicios'
+  | 'gestion';
 
 export interface NavItem {
   id: NavId;
@@ -131,6 +132,12 @@ export const PAGE_META: Record<NavId, PageMeta> = {
       'Registra y gestiona pedidos gastronómicos y comodidades con entrega directa a cada habitación.',
     soonMessage: '',
   },
+  gestion: {
+    title: 'Gestión Operativa y Talento',
+    subtitle:
+      'Crea procesos de limpieza, mantenimiento y daños, registra roles del sistema e incorpora personal y contactos.',
+    soonMessage: '',
+  },
 };
 
 /**
@@ -162,4 +169,5 @@ export const BACK_TO_CONFIG_PAGES: readonly NavId[] = [
   'recursos',
   'paletas',
   'servicios',
+  'gestion',
 ] as const;

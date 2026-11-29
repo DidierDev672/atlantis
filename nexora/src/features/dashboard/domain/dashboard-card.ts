@@ -79,6 +79,19 @@ export const DASHBOARD_CARDS: readonly DashboardCardDefinition[] = [
       'from-amber-600/10 to-orange-600/10 text-[#5a311f] dark:text-amber-400',
     highlightMetric: 'Órdenes y delivery',
   },
+  {
+    id: 'gestion',
+    title: 'Gestión operativa',
+    subtitle: 'Procesos, roles y personal',
+    description:
+      'Crea procesos de limpieza, mantenimiento y daños, registra roles e incorpora personas del equipo.',
+    badgeText: 'Administración',
+    badgeVariant: 'warning',
+    iconName: 'ClipboardCheckIcon',
+    accentColor:
+      'from-amber-500/10 to-rose-500/10 text-[#5a311f] dark:text-amber-300',
+    highlightMetric: 'Centro de control',
+  },
 
   // ─── 2. Configuración hotelera (Sedes · Tipos de camas · Tarifas) ───
   {

@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { PAGE_META, BACK_TO_CONFIG_PAGES, type NavId } from './ui/navigation';
 import { Sidebar } from './ui/organisms/sidebar';
 import { Header } from './ui/organisms/header';
 import { useRoleRouter } from '../../features/roles/application/use-role-router';
 import {
+  canAccessGestionOperativaPage,
   canAccessRoute,
+  canManageRolesAndPersonasInGestion,
   getDefaultRouteForCurrentUser,
 } from '../../shared/auth-storage';
+import { subscribeToAuthPermissionChanges } from '../../features/personas/domain/personas-permissions';
+import { Loading } from '../../shared/loading';
 import { HomeOverview } from './ui/organisms/home-overview';
 import { PaletteView } from './ui/organisms/palette-view';
 import { SedesView } from './ui/organisms/sedes-view';
@@ -25,6 +29,24 @@ import UserProfile from '../../features/usuarios/ui/UserProfile';
 import { ServicioHabitacionesPage } from '../../features/servicio-habitaciones/ui/views/ServicioHabitacionesPage';
 import { SectionSoon } from './ui/molecules/section-soon';
 
+const LazyGestionOperativaPage = lazy<ComponentType<Record<string, never>>>(async () => {
+  try {
+    const mod = await import('../../features/gestion-operativa/ui/gestion-operativa-page');
+    return { default: mod.GestionOperativaPage };
+  } catch (error) {
+    console.error('Error cargando GestionOperativaPage:', error);
+    const Fallback: ComponentType<Record<string, never>> = () => (
+      <div
+        role="alert"
+        className="border-danger/30 bg-danger/10 text-danger rounded-xl border p-4 text-sm"
+      >
+        No fue posible cargar el módulo de Gestión Operativa. Recarga la página e inténtalo de nuevo.
+      </div>
+    );
+    return { default: Fallback };
+  }
+});
+
 export interface DashboardPageProps {
   onLogout?: () => void;
   initialNavId?: NavId;
@@ -35,6 +57,16 @@ export function DashboardPage({
   initialNavId,
 }: DashboardPageProps = {}) {
   const { decision } = useRoleRouter();
+  const canAccessGestion = useSyncExternalStore(
+    subscribeToAuthPermissionChanges,
+    canAccessGestionOperativaPage,
+    () => false,
+  );
+  const canManageTalent = useSyncExternalStore(
+    subscribeToAuthPermissionChanges,
+    canManageRolesAndPersonasInGestion,
+    () => false,
+  );
   const [userNavId, setUserNavId] = useState<NavId | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
@@ -61,11 +93,23 @@ export function DashboardPage({
   // de lo contrario, se usa initialNavId o la redirección automática del switch por rol (ej. 'habitacion')
   const rawActiveId: NavId =
     userNavId ?? initialNavId ?? (decision.isReception ? 'habitacion' : getDefaultRouteForCurrentUser());
-  const activeId: NavId = canAccessRoute(rawActiveId)
-    ? rawActiveId
-    : getDefaultRouteForCurrentUser();
+  const activeId: NavId =
+    rawActiveId === 'gestion' && !canAccessGestion
+      ? getDefaultRouteForCurrentUser()
+      : canAccessRoute(rawActiveId)
+        ? rawActiveId
+        : getDefaultRouteForCurrentUser();
 
-  const meta = PAGE_META[activeId];
+  const rawMeta = PAGE_META[activeId];
+  const meta =
+    activeId === 'gestion' && !canManageTalent
+      ? {
+          ...rawMeta,
+          title: 'Procesos Operativos',
+          subtitle:
+            'Crea y gestiona procesos de limpieza, lavandería, mantenimiento y daños.',
+        }
+      : rawMeta;
 
   const navigate = (id: NavId) => {
     const safeId: NavId = canAccessRoute(id) ? id : getDefaultRouteForCurrentUser();
@@ -134,6 +178,10 @@ export function DashboardPage({
             <PaletteView />
           ) : activeId === 'servicios' ? (
             <ServicioHabitacionesPage />
+          ) : activeId === 'gestion' && canAccessGestion ? (
+            <Suspense fallback={<Loading variant="block" label="Cargando gestión operativa…" />}>
+              <LazyGestionOperativaPage />
+            </Suspense>
           ) : activeId === 'configuracion' ? (
             <ConfiguracionesPage onNavigate={navigate} />
           ) : (
