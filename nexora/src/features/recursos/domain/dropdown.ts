@@ -61,6 +61,12 @@ export interface RecursosDropdownProps {
   hasMoreOptions?: boolean;
   /** Indica si las opciones están cargando externamente */
   isLoading?: boolean;
+  /** Oculta visualmente la etiqueta manteniendo accesibilidad `sr-only` */
+  hideLabel?: boolean;
+  /** Renderiza un trigger compacto (`h-9`) ideal para toolbars y navbars */
+  compact?: boolean;
+  /** Elemento visual opcional al inicio del botón trigger */
+  leadingIcon?: ReactNode;
 }
 
 export const DEFAULT_HUESPED_ROLE_ID = 'role-huesped';

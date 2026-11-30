@@ -1,5 +1,6 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { memo, useMemo, useState, type CSSProperties } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
+import { useDeviceResourceProfile } from '../../lib/use-device-resource-profile'
 import { AlertGlowLine } from '../atoms/AlertGlowLine'
 import { AlertDescription } from '../atoms/AlertDescription'
 import { AlertHeader } from '../molecules/AlertHeader'
@@ -27,7 +28,7 @@ import { cn } from '../../lib/cn'
  * 3. Animaciones fluidas de entrada y salida con Motion.
  * 4. Microinteracciones de colapsado y copiado rápido para soporte y depuración.
  */
-export function PlanetAlert({
+export const PlanetAlert = memo(function PlanetAlert({
   variant = 'info',
   planet,
   title,
@@ -47,6 +48,7 @@ export function PlanetAlert({
   className,
   role = 'alert',
 }: PlanetAlertProps) {
+  const { policy } = useDeviceResourceProfile()
   const [isVisible, setIsVisible] = useState(true)
   const theme = getPlanetTheme(variant, planet)
 
@@ -103,8 +105,8 @@ export function PlanetAlert({
           exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.2 } }}
           transition={{ duration: 0.28, ease: 'easeOut' }}
           className={cn(
-            'group relative overflow-hidden rounded-2xl border p-4 sm:p-5 shadow-sm transition-all duration-300',
-            'backdrop-blur-md',
+            'group relative isolate overflow-hidden rounded-2xl border p-4 sm:p-5 shadow-sm transition-all duration-300',
+            policy.enableBackdropBlur && 'backdrop-blur-md',
             className
           )}
           style={
@@ -178,4 +180,4 @@ export function PlanetAlert({
       )}
     </AnimatePresence>
   )
-}
+})

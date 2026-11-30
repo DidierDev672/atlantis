@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faBed, faRotateRight } from '@fortawesome/free-solid-svg-icons'
 import { motion } from 'motion/react'
@@ -18,9 +19,10 @@ interface ReservasListContainerProps {
   onNuevaReserva?: () => void
   onSelectReserva?: (id: string) => void
   onSelectHuesped?: (personId: string) => void
+  onReceiveReserva?: (reserva: ReservaViewItem) => void
 }
 
-export function ReservasListContainer({
+export const ReservasListContainer = memo(function ReservasListContainer({
   viewMode,
   items,
   loading,
@@ -30,6 +32,7 @@ export function ReservasListContainer({
   onNuevaReserva,
   onSelectReserva,
   onSelectHuesped,
+  onReceiveReserva,
 }: ReservasListContainerProps) {
   if (loading && items.length === 0) {
     return (
@@ -40,7 +43,7 @@ export function ReservasListContainer({
           label="Cargando reservas balanceadas…"
           description="Conectando con el catálogo de estadías mediante balanceo preventivo de carga."
           delay={0}
-          minDuration={500}
+          minDuration={200}
         />
       </div>
     )
@@ -119,6 +122,7 @@ export function ReservasListContainer({
               item={item}
               onSelect={onSelectReserva}
               onSelectHuesped={onSelectHuesped}
+              onReceiveReserva={onReceiveReserva}
             />
           ))}
         </div>
@@ -143,4 +147,4 @@ export function ReservasListContainer({
       )}
     </InfiniteScroll>
   )
-}
+})

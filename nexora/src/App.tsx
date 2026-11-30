@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { DashboardPage } from './features/dashboard/dashboard-page'
 import { Login } from './features/login/ui/Login'
 import { ThemeProvider } from './shared/theme/theme-context'
+import { NexoraToaster } from './shared/ui/NexoraToaster'
 import {
   applyPaletteToDocument,
   clearPaletteFromDocument,
@@ -46,6 +47,7 @@ export default function App() {
 
   return (
     <ThemeProvider>
+      <NexoraToaster />
       {authenticated ? (
         <DashboardPage onLogout={() => setAuthenticated(false)} />
       ) : (

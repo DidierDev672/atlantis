@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DropdownOption } from '../../recursos/ui/molecules/recursos-dropdown'
 import {
+  validateStatusCode,
+  type StatusCodeValidationResult,
+} from '../../../shared/lib/status-code-validator'
+import { executeBalancedRequest } from '../../reservas/infrastructure/api-load-balancer'
+import {
   ESTADO_OPTIONS,
   METODO_PAGO_OPTIONS,
+  UPDATE_ESTADO_OPTIONS,
   validateRecepcionInput,
+  validateRecepcionUpdateInput,
+  type AssignedReservaReceptionContext,
   type CamaInfo,
   type EdificioInfo,
   type HabitacionInfo,
@@ -17,7 +25,10 @@ import {
 import {
   applyRecepcionFieldUpdate,
   buildRecepcionPayload,
+  buildRecepcionUpdatePayload,
   createInitialRecepcionFormValues,
+  createInitialUpdateRecepcionFormValues,
+  findMatchedStayForContext,
   getCreatedByFromLocalStorage,
   mapCamaOptions,
   mapEdificioOptions,
@@ -25,11 +36,13 @@ import {
   mapHuespedOptions,
   mapReservaDropdownOptions,
   mapSedeOptions,
+  mergeAssignedStayIntoForm,
   mergeCatalogItemsById,
   mergeRoomsPreservingLocation,
+  resolveRecepcionSubmitError,
+  resolveReservaPrefill,
   type RecepcionFormCatalogs,
 } from '../domain/recepcion-form-helpers'
-import { RecepcionApiError } from '../domain/recepcion-error'
 import { ApiRecepcionRepository } from '../infrastructure/api-recepcion-repository'
 import { readReceptionistHeadquarterIdFromStorage } from '../infrastructure/receptionist-location-api'
 import { useReceptionistLocation } from './use-receptionist-location'
@@ -41,9 +54,21 @@ const defaultRepository = new ApiRecepcionRepository()
 export function useRecepcionForm(
   repository = defaultRepository,
   onSuccessCallback?: (recepcion: Recepcion) => void,
+  initialReservaId?: string,
+  assignedContext?: AssignedReservaReceptionContext
 ) {
-  const [formValues, setFormValues] = useState<RecepcionInput>(
-    createInitialRecepcionFormValues
+  const isAssignedRoomMode = Boolean(assignedContext?.roomId)
+  const [formValues, setFormValues] = useState<RecepcionInput>(() =>
+    assignedContext?.roomId
+      ? createInitialUpdateRecepcionFormValues(assignedContext)
+      : createInitialRecepcionFormValues(initialReservaId)
+  )
+  const [assignedRoomLabel, setAssignedRoomLabel] = useState<string>(() =>
+    assignedContext?.roomLabel ||
+    (assignedContext?.roomId ? `Habitación ${assignedContext.roomId}` : '')
+  )
+  const resolvedStayIdRef = useRef<string | null>(
+    assignedContext?.stayId ?? null
   )
   const [errors, setErrors] = useState<RecepcionValidationErrors>({})
   const [loadingDependencies, setLoadingDependencies] = useState(true)
@@ -58,6 +83,8 @@ export function useRecepcionForm(
 
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [submitValidation, setSubmitValidation] =
+    useState<StatusCodeValidationResult | null>(null)
   const [successRecepcion, setSuccessRecepcion] = useState<Recepcion | null>(null)
   const [syncNotice, setSyncNotice] = useState<string | null>(null)
 
@@ -97,16 +124,37 @@ export function useRecepcionForm(
           ? prev
           : [patch.headquarter, ...prev]
       )
+      let nextEdificios = catalogsRef.current.edificios
       if (patch.edificios?.length) {
+        nextEdificios = mergeCatalogItemsById(patch.edificios, nextEdificios)
         setEdificios((prev) => mergeCatalogItemsById(prev, patch.edificios!))
       }
       if (patch.rooms?.length) {
+        const nextRooms = mergeRoomsPreservingLocation(
+          catalogsRef.current.habitaciones,
+          [],
+          patch.rooms
+        )
         setHabitaciones((prev) =>
           mergeRoomsPreservingLocation(prev, [], patch.rooms)
         )
+        const prefill = resolveReservaPrefill(
+          formValuesRef.current,
+          initialReservaId,
+          {
+            ...catalogsRef.current,
+            edificios: nextEdificios,
+            habitaciones: nextRooms,
+          }
+        )
+        if (prefill) {
+          setFormValues((prev) =>
+            prev.habitacionId ? prev : prefill.nextValues
+          )
+        }
       }
     },
-    []
+    [initialReservaId]
   )
 
   const onSyncLocationSelection = useCallback(
@@ -160,6 +208,21 @@ export function useRecepcionForm(
       setLoadingDependencies(true)
       setDependencyError(null)
       try {
+        if (assignedContext?.roomId) {
+          const stays = await repository.getRecepciones()
+          const matched = findMatchedStayForContext(stays, assignedContext)
+          if (matched) {
+            resolvedStayIdRef.current = matched.id
+            if (matched.roomLabel) {
+              setAssignedRoomLabel(matched.roomLabel)
+            }
+          }
+          setFormValues((prev) =>
+            mergeAssignedStayIntoForm(prev, assignedContext, matched)
+          )
+          return
+        }
+
         const activeHqId = readReceptionistHeadquarterIdFromStorage()
         const shouldLoadGlobal = options?.includeGlobalCatalogs ?? !activeHqId
         const [edificiosData, camasData, reservasData, huespedesData] =
@@ -172,11 +235,30 @@ export function useRecepcionForm(
             repository.getHuespedes(),
             ...(shouldLoadGlobal ? [loadGlobalLocationCatalogs()] : []),
           ])
+        const mergedEdificios = mergeCatalogItemsById(
+          edificiosData,
+          catalogsRef.current.edificios
+        )
         setEdificios((prev) => mergeCatalogItemsById(edificiosData, prev))
         setCamas(camasData)
         setReservas(reservasData)
         setHuespedes(huespedesData)
         syncMatchedBuildingFromCatalog(edificiosData)
+
+        const prefill = resolveReservaPrefill(
+          formValuesRef.current,
+          initialReservaId,
+          {
+            camas: camasData,
+            habitaciones: catalogsRef.current.habitaciones,
+            edificios: mergedEdificios,
+            reservas: reservasData,
+          }
+        )
+        if (prefill) {
+          setSyncNotice(prefill.notice)
+          setFormValues(prefill.nextValues)
+        }
       } catch {
         setDependencyError(
           'Tuvimos un inconveniente al cargar las opciones de ubicación y huéspedes. Tus datos no se han perdido; puedes reintentar cuando gustes.'
@@ -185,20 +267,30 @@ export function useRecepcionForm(
         setLoadingDependencies(false)
       }
     },
-    [loadGlobalLocationCatalogs, repository, syncMatchedBuildingFromCatalog]
+    [
+      assignedContext,
+      initialReservaId,
+      loadGlobalLocationCatalogs,
+      repository,
+      syncMatchedBuildingFromCatalog,
+    ]
   )
 
   useEffect(() => {
     let cancelled = false
     void Promise.resolve().then(() => {
       if (!cancelled) {
-        void Promise.all([loadDependencies(), detectReceptionistLocation()])
+        if (isAssignedRoomMode) {
+          void loadDependencies()
+        } else {
+          void Promise.all([loadDependencies(), detectReceptionistLocation()])
+        }
       }
     })
     return () => {
       cancelled = true
     }
-  }, [detectReceptionistLocation, loadDependencies])
+  }, [detectReceptionistLocation, isAssignedRoomMode, loadDependencies])
 
   const sedeOptions = useMemo(() => mapSedeOptions(sedes), [sedes])
   const edificioOptions = useMemo(() => mapEdificioOptions(edificios, formValues.sedeId), [edificios, formValues.sedeId])
@@ -249,7 +341,11 @@ export function useRecepcionForm(
 
       const currentValues = formValuesRef.current
       setSubmitError(null)
-      const validation = validateRecepcionInput(currentValues)
+      setSubmitValidation(null)
+      const isUpdate = Boolean(assignedContext?.roomId)
+      const validation = isUpdate
+        ? validateRecepcionUpdateInput(currentValues)
+        : validateRecepcionInput(currentValues)
       if (Object.keys(validation).length > 0) {
         setErrors(validation)
         return
@@ -259,41 +355,61 @@ export function useRecepcionForm(
       setSubmitting(true)
 
       try {
+        if (isUpdate && assignedContext) {
+          const updatePayload = buildRecepcionUpdatePayload(currentValues)
+          const targetStayId =
+            resolvedStayIdRef.current ||
+            assignedContext.stayId ||
+            assignedContext.reservaId
+          const updated = await executeBalancedRequest(
+            () => repository.updateRecepcion(targetStayId, updatePayload),
+            { maxRetries: 0 }
+          )
+          setSubmitValidation(validateStatusCode(200))
+          setSuccessRecepcion(updated)
+          pendingRefreshAfterResetRef.current = true
+          onSuccessCallback?.(updated)
+          return
+        }
+
         const payload = buildRecepcionPayload(currentValues)
-        const created = await repository.createRecepcion(payload)
+        const created = await executeBalancedRequest(
+          () => repository.createRecepcion(payload),
+          { maxRetries: 0 }
+        )
+        setSubmitValidation(validateStatusCode(201))
         setSuccessRecepcion(created)
         pendingRefreshAfterResetRef.current = true
-        if (onSuccessCallback) {
-          onSuccessCallback(created)
-        }
+        onSuccessCallback?.(created)
       } catch (err: unknown) {
-        if (err instanceof RecepcionApiError) {
-          setSubmitError(err.serverMessage || err.message)
-        } else {
-          setSubmitError(
-            'No logramos completar el registro en este instante. La información ingresada sigue intacta; por favor verifica los datos e inténtalo nuevamente.'
-          )
-        }
+        const resolved = resolveRecepcionSubmitError(err)
+        setSubmitValidation(resolved.validation)
+        setSubmitError(resolved.message)
       } finally {
         submittingRef.current = false
         setSubmitting(false)
       }
     },
-    [onSuccessCallback, repository]
+    [assignedContext, onSuccessCallback, repository]
   )
 
   const handleReset = useCallback(() => {
     try {
-      const fresh = createInitialRecepcionFormValues()
-      const nextValues = {
-        ...fresh,
-        sedeId: detectedHeadquarter?.id || '',
-        edificioId: detectedBuildingId || '',
-      }
+      const fresh = assignedContext?.roomId
+        ? createInitialUpdateRecepcionFormValues(assignedContext)
+        : createInitialRecepcionFormValues(initialReservaId)
+      const nextValues = assignedContext?.roomId
+        ? fresh
+        : {
+            ...fresh,
+            sedeId: detectedHeadquarter?.id || '',
+            edificioId: detectedBuildingId || '',
+          }
       formValuesRef.current = nextValues
       setFormValues(nextValues)
       setErrors({})
       setSubmitError(null)
+      setSubmitValidation(null)
       setSuccessRecepcion(null)
       setSyncNotice(null)
       if (pendingRefreshAfterResetRef.current) {
@@ -305,7 +421,13 @@ export function useRecepcionForm(
     } catch (err) {
       console.error('Error al reiniciar formulario de recepción:', err)
     }
-  }, [detectedBuildingId, detectedHeadquarter, loadDependencies])
+  }, [
+    assignedContext,
+    detectedBuildingId,
+    detectedHeadquarter,
+    initialReservaId,
+    loadDependencies,
+  ])
 
   return {
     formValues,
@@ -317,6 +439,8 @@ export function useRecepcionForm(
     detectedHeadquarter,
     detectedSubHeadquarter,
     isLocationLocked,
+    isAssignedRoomMode,
+    assignedRoomLabel,
     sedeOptions,
     edificioOptions,
     habitacionOptions,
@@ -325,9 +449,10 @@ export function useRecepcionForm(
     reservaDropdownOptions,
     huespedDropdownOptions,
     metodoPagoOptions: METODO_PAGO_OPTIONS,
-    estadoOptions: ESTADO_OPTIONS,
+    estadoOptions: isAssignedRoomMode ? UPDATE_ESTADO_OPTIONS : ESTADO_OPTIONS,
     submitting,
     submitError,
+    submitValidation,
     successRecepcion,
     syncNotice,
     handleFieldChange,

@@ -5,6 +5,7 @@ import type {
   HuespedInfo,
   Recepcion,
   RecepcionPayload,
+  RecepcionUpdatePayload,
   ReservaInfo,
   SedeInfo,
   SubSedeInfo,
@@ -21,6 +22,11 @@ export interface RecepcionRepository {
    * Registra y persiste una nueva recepción/estadía en el backend (POST /stay).
    */
   createRecepcion(payload: RecepcionPayload): Promise<Recepcion>
+
+  /**
+   * Actualiza una recepción/estadía existente en el backend (PUT /stay/{id}).
+   */
+  updateRecepcion(id: string, payload: RecepcionUpdatePayload): Promise<Recepcion>
 
   /**
    * Obtiene las sedes de la red hotelera (GET /headquarters).

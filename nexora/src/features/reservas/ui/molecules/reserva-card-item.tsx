@@ -1,7 +1,10 @@
+import { memo } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
+  faBed,
   faCalendarDays,
   faArrowRight,
+  faCircleCheck,
   faDollarSign,
   faEye,
 } from '@fortawesome/free-solid-svg-icons'
@@ -15,6 +18,7 @@ interface ReservaCardItemProps {
   item: ReservaViewItem
   onSelect?: (id: string) => void
   onSelectHuesped?: (personId: string) => void
+  onReceiveReserva?: (reserva: ReservaViewItem) => void
 }
 
 /**
@@ -51,7 +55,21 @@ const AGENT_GUEST_PALETTE = [
   },
 ] as const
 
-export function ReservaCardItem({ item, onSelect, onSelectHuesped }: ReservaCardItemProps) {
+export const ReservaCardItem = memo(function ReservaCardItem({
+  item,
+  onSelect,
+  onSelectHuesped,
+  onReceiveReserva,
+}: ReservaCardItemProps) {
+  const timeline = item.timeline
+  const isUrgentCard = timeline?.notificationLevel === 'urgent'
+  const isWarningCard = timeline?.notificationLevel === 'warning'
+  const progressBarClass = isUrgentCard
+    ? 'bg-danger'
+    : isWarningCard
+      ? 'bg-amber-500'
+      : 'bg-primary'
+
   // Iniciales visuales del huésped principal
   const initials =
     item.personDisplayName
@@ -77,7 +95,21 @@ export function ReservaCardItem({ item, onSelect, onSelectHuesped }: ReservaCard
       variants={fadeIn}
       initial="hidden"
       animate="visible"
-      className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-panel p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+      onClick={onReceiveReserva ? () => onReceiveReserva(item) : undefined}
+      title={
+        onReceiveReserva
+          ? 'Haz clic para realizar la recepción de esta reserva'
+          : undefined
+      }
+      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-panel p-5 shadow-xs transition-all [contain:layout_paint] hover:-translate-y-0.5 hover:shadow-md ${
+        onReceiveReserva ? 'cursor-pointer' : ''
+      } ${
+        isUrgentCard
+          ? 'border-danger/45 hover:border-danger/70'
+          : isWarningCard
+            ? 'border-amber-500/40 hover:border-amber-500/70'
+            : 'border-line hover:border-primary/40'
+      }`}
     >
       {/* Encabezado de la card: Planeta aleatorio en esquina superior izquierda, Huésped principal y Estado */}
       <div className="flex items-center justify-between gap-3 border-b border-line/60 pb-3.5">
@@ -119,6 +151,24 @@ export function ReservaCardItem({ item, onSelect, onSelectHuesped }: ReservaCard
         <ReservaStateBadge label={item.stateLabel} tone={item.stateTone} status={item.state} />
       </div>
 
+      {/* Verificación de recepción y habitación asignada */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <span className="text-ink-muted inline-flex min-w-0 items-center gap-1.5 font-medium">
+          <FontAwesomeIcon icon={faBed} className="text-primary size-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">{item.roomDisplayName}</span>
+        </span>
+        {item.receptionStatus?.isRecepcionadaConHabitacion ? (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+            <FontAwesomeIcon icon={faCircleCheck} className="size-2.5" aria-hidden="true" />
+            <span>Recepcionada · Hab. asignada</span>
+          </span>
+        ) : (
+          <span className="border-line bg-surface/60 text-ink-muted shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold">
+            {item.receptionStatus?.statusLabel || 'Por recepcionar'}
+          </span>
+        )}
+      </div>
+
       {/* Fechas de entrada y salida con noches */}
       <div className="mt-3.5 space-y-2 rounded-xl border border-line/50 p-3 text-xs">
         <div className="flex items-center justify-between text-neutral">
@@ -145,6 +195,31 @@ export function ReservaCardItem({ item, onSelect, onSelectHuesped }: ReservaCard
           </span>
           <span className="font-semibold text-ink">{item.checkOutFormatted}</span>
         </div>
+
+        {timeline && !timeline.isTerminal && (
+          <div className="space-y-1.5 border-t border-line/60 pt-2">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="text-ink-muted truncate">{timeline.startReferenceLabel}</span>
+              <span
+                className={`shrink-0 font-semibold ${
+                  isUrgentCard
+                    ? 'text-danger'
+                    : isWarningCard
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-ink-muted'
+                }`}
+              >
+                {timeline.remainingLabel}
+              </span>
+            </div>
+            <div className="bg-line/50 h-1.5 w-full overflow-hidden rounded-full">
+              <div
+                className={`h-full rounded-full transition-[width] duration-300 ${progressBarClass}`}
+                style={{ width: `${timeline.progressPercent}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Pie de la card: Huéspedes con iniciales al lado izquierdo del Total */}
@@ -210,10 +285,13 @@ export function ReservaCardItem({ item, onSelect, onSelectHuesped }: ReservaCard
           {onSelect && (
             <button
               type="button"
-              onClick={() => onSelect(item.id)}
+              onClick={(e) => {
+                e.stopPropagation()
+                onSelect(item.id)
+              }}
               aria-label="Visualizar detalle de la reserva"
               title="Visualizar detalle"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl border border-line bg-surface/60 text-secondary hover:border-primary/40 hover:bg-primary hover:text-white transition-all active:scale-95"
+              className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-surface/60 text-secondary hover:border-primary/40 hover:bg-primary hover:text-white transition-all active:scale-95"
             >
               <FontAwesomeIcon icon={faEye} className="size-3.5" />
             </button>
@@ -222,4 +300,4 @@ export function ReservaCardItem({ item, onSelect, onSelectHuesped }: ReservaCard
       </div>
     </motion.article>
   )
-}
+})

@@ -1,4 +1,4 @@
-import { memo, type RefObject } from 'react';
+import { memo, type ReactNode, type RefObject } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faChevronDown, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { Loading } from '../../../../shared/loading';
@@ -18,6 +18,8 @@ export interface RecursosDropdownTriggerProps {
   displayText: string;
   hasSingleValue: boolean;
   placeholder?: string;
+  compact?: boolean;
+  leadingIcon?: ReactNode;
   onToggle: () => void;
   onRemoveMultiValue: (val: string, event: React.MouseEvent) => void;
 }
@@ -38,13 +40,18 @@ export const RecursosDropdownTrigger = memo(function RecursosDropdownTrigger({
   displayText,
   hasSingleValue,
   placeholder,
+  compact = false,
+  leadingIcon,
   onToggle,
   onRemoveMultiValue,
 }: RecursosDropdownTriggerProps) {
   const inactive = isDisabled || isOptionsLoading;
 
   const baseClassName = cn(
-    'bg-panel text-ink flex min-h-[42px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-left text-sm shadow-xs transition outline-none',
+    'bg-panel text-ink flex w-full cursor-pointer items-center justify-between gap-2 border text-left transition outline-none',
+    compact
+      ? 'h-9 rounded-xl px-2.5 py-1.5 text-xs shadow-2xs'
+      : 'min-h-[42px] rounded-xl px-3.5 py-2 text-sm shadow-xs',
     hasError
       ? 'border-danger/60 ring-danger/20 ring-2'
       : isOpen
@@ -156,13 +163,17 @@ export const RecursosDropdownTrigger = memo(function RecursosDropdownTrigger({
           delay={0}
         />
       ) : (
-        <span
-          className={cn(
-            'flex-1 truncate text-xs sm:text-sm',
-            hasSingleValue ? 'text-ink font-medium' : 'text-ink-soft'
-          )}
-        >
-          {displayText}
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          {leadingIcon}
+          <span
+            className={cn(
+              'min-w-0 flex-1 truncate',
+              compact ? 'text-xs font-semibold' : 'text-xs sm:text-sm',
+              hasSingleValue ? 'text-ink font-medium' : 'text-ink-soft'
+            )}
+          >
+            {displayText}
+          </span>
         </span>
       )}
       {chevronNode}

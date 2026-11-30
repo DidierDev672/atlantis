@@ -1,21 +1,95 @@
-import { useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  memo,
+  useCallback,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+} from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useReservasList } from '../application/use-reservas-list';
 import { ReservasListaToolbar } from './molecules/reservas-lista-toolbar';
 import { ReservasFeedbackBanner } from './molecules/reservas-feedback-banner';
-import { ReservaDetalleModal } from './molecules/reserva-detalle-modal';
 import { ReservasListContainer } from './organisms/reservas-list-container';
 import { Loading, useDelayVisibility } from '../../../shared/loading';
+import { useDeviceResourceProfile } from '../../../shared/lib/use-device-resource-profile';
+import { useNotificationsFeedStore } from '../../../shared/lib/notifications-feed-store';
+import type { ReservaViewItem } from '../domain/reserva-list-types';
+import { invalidateReservasListCache } from '../infrastructure/api-reserva-list-repository';
 
-interface ReservasListaPageProps {
+type ReservaDetalleModalProps = ComponentProps<
+  typeof import('./molecules/reserva-detalle-modal')['ReservaDetalleModal']
+>;
+
+type ReservaHuespedInfoModalProps = ComponentProps<
+  typeof import('./molecules/reserva-huesped-info-modal')['ReservaHuespedInfoModal']
+>;
+
+type ReservaRecepcionDrawerProps = ComponentProps<
+  typeof import('./molecules/reserva-recepcion-drawer')['ReservaRecepcionDrawer']
+>;
+
+const LazyReservaRecepcionDrawer = lazy<
+  ComponentType<ReservaRecepcionDrawerProps>
+>(async () => {
+  try {
+    const mod = await import('./molecules/reserva-recepcion-drawer');
+    return { default: mod.ReservaRecepcionDrawer };
+  } catch (error) {
+    console.error('Error cargando ReservaRecepcionDrawer:', error);
+    const Fallback: ComponentType<ReservaRecepcionDrawerProps> = () => null;
+    return { default: Fallback };
+  }
+});
+
+const LazyReservaDetalleModal = lazy<ComponentType<ReservaDetalleModalProps>>(
+  async () => {
+    try {
+      const mod = await import('./molecules/reserva-detalle-modal');
+      return { default: mod.ReservaDetalleModal };
+    } catch (error) {
+      console.error('Error cargando ReservaDetalleModal:', error);
+      const Fallback: ComponentType<ReservaDetalleModalProps> = () => null;
+      return { default: Fallback };
+    }
+  }
+);
+
+const LazyReservaHuespedInfoModal = lazy<
+  ComponentType<ReservaHuespedInfoModalProps>
+>(async () => {
+  try {
+    const mod = await import('./molecules/reserva-huesped-info-modal');
+    return { default: mod.ReservaHuespedInfoModal };
+  } catch (error) {
+    console.error('Error cargando ReservaHuespedInfoModal:', error);
+    const Fallback: ComponentType<ReservaHuespedInfoModalProps> = () => null;
+    return { default: Fallback };
+  }
+});
+
+export interface ReservasListaPageProps {
   onNuevaReserva?: () => void;
 }
 
-export function ReservasListaPage({ onNuevaReserva }: ReservasListaPageProps) {
+export const ReservasListaPage = memo(function ReservasListaPage({
+  onNuevaReserva,
+}: ReservasListaPageProps) {
+  const { policy } = useDeviceResourceProfile();
+  const storePendingId = useNotificationsFeedStore((s) => s.pendingReservaId);
+  const clearPendingReservaId = useNotificationsFeedStore(
+    (s) => s.clearPendingReservaId
+  );
   const [selectedReservaId, setSelectedReservaId] = useState<string | null>(
     null
   );
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [selectedHuespedId, setSelectedHuespedId] = useState<string | null>(
+    null
+  );
+  const [selectedRecepcionReserva, setSelectedRecepcionReserva] =
+    useState<ReservaViewItem | null>(null);
   const {
     viewMode,
     setViewMode,
@@ -32,6 +106,8 @@ export function ReservasListaPage({ onNuevaReserva }: ReservasListaPageProps) {
     feedback,
     clearFeedback,
     refetch,
+    approachingCount,
+    recepcionadasCount,
     totalCount,
     filteredCount,
   } = useReservasList();
@@ -40,23 +116,48 @@ export function ReservasListaPage({ onNuevaReserva }: ReservasListaPageProps) {
   const isBalancedLoading = loading || refreshing;
   const isVisibleLoading = useDelayVisibility(isBalancedLoading, {
     delay: 0,
-    minDuration: 500,
+    minDuration: 200,
   });
 
-  const handleResetFilters = () => {
+  const handleResetFilters = useCallback(() => {
     setSearchQuery('');
     setStatusFilter('all');
-  };
+  }, [setSearchQuery, setStatusFilter]);
 
-  const handleOpenDetail = (id: string) => {
+  const handleOpenDetail = useCallback((id: string) => {
     setSelectedReservaId(id);
     setIsDetailModalOpen(true);
-  };
+  }, []);
 
-  const handleCloseDetail = () => {
+  const handleCloseDetail = useCallback(() => {
     setIsDetailModalOpen(false);
     setSelectedReservaId(null);
-  };
+    clearPendingReservaId();
+  }, [clearPendingReservaId]);
+
+  const handleOpenHuesped = useCallback((personId: string) => {
+    setSelectedHuespedId(personId);
+  }, []);
+
+  const handleCloseHuesped = useCallback(() => {
+    setSelectedHuespedId(null);
+  }, []);
+
+  const handleOpenRecepcionDrawer = useCallback((reserva: ReservaViewItem) => {
+    setSelectedRecepcionReserva(reserva);
+  }, []);
+
+  const handleCloseRecepcionDrawer = useCallback(() => {
+    setSelectedRecepcionReserva(null);
+  }, []);
+
+  const handleRecepcionCreated = useCallback(() => {
+    invalidateReservasListCache();
+    void refetch();
+  }, [refetch]);
+
+  const effectiveReservaId = selectedReservaId ?? storePendingId;
+  const isEffectiveDetailOpen = isDetailModalOpen || Boolean(storePendingId);
 
   return (
     <div className="space-y-6">
@@ -82,6 +183,9 @@ export function ReservasListaPage({ onNuevaReserva }: ReservasListaPageProps) {
         onRefresh={refetch}
         totalCount={totalCount}
         filteredCount={filteredCount}
+        approachingCount={approachingCount}
+        recepcionadasCount={recepcionadasCount}
+        enableAnimations={policy.enableAnimations}
       />
 
       {/* Contenedor principal con carga balanceada y scroll infinito para tarjetas o tabla */}
@@ -94,7 +198,7 @@ export function ReservasListaPage({ onNuevaReserva }: ReservasListaPageProps) {
               label="Cargando reservas balanceadas…"
               description="Consultando el endpoint /reserve mediante balanceo preventivo de carga."
               delay={0}
-              minDuration={500}
+              minDuration={200}
             />
           </div>
         ) : (
@@ -108,6 +212,8 @@ export function ReservasListaPage({ onNuevaReserva }: ReservasListaPageProps) {
               onResetFilters={handleResetFilters}
               onNuevaReserva={onNuevaReserva}
               onSelectReserva={handleOpenDetail}
+              onSelectHuesped={handleOpenHuesped}
+              onReceiveReserva={handleOpenRecepcionDrawer}
             />
 
             {/* Overlay sutil mientras se actualiza con balanceo de carga */}
@@ -118,19 +224,45 @@ export function ReservasListaPage({ onNuevaReserva }: ReservasListaPageProps) {
                 label="Actualizando reservas…"
                 description="Sincronizando el catálogo de reservas desde /reserve con balanceo de carga."
                 delay={0}
-                minDuration={400}
+                minDuration={200}
               />
             )}
           </>
         )}
       </div>
 
-      {/* Modal para visualizar el detalle completo de la reserva (GET /reserve/{id}) */}
-      <ReservaDetalleModal
-        isOpen={isDetailModalOpen}
-        reservaId={selectedReservaId}
-        onClose={handleCloseDetail}
-      />
+      {/* Modal lazy para visualizar el detalle completo de la reserva (GET /reserve/{id}) */}
+      {isEffectiveDetailOpen && (
+        <Suspense fallback={null}>
+          <LazyReservaDetalleModal
+            isOpen
+            reservaId={effectiveReservaId}
+            onClose={handleCloseDetail}
+          />
+        </Suspense>
+      )}
+
+      {/* Modal lazy para visualizar información del huésped (GET /persons/{id}) */}
+      {Boolean(selectedHuespedId) && (
+        <Suspense fallback={null}>
+          <LazyReservaHuespedInfoModal
+            isOpen
+            personId={selectedHuespedId}
+            onClose={handleCloseHuesped}
+          />
+        </Suspense>
+      )}
+
+      {/* Drawer lazy (45% pantalla) para realizar la recepción desde una card de reserva */}
+      {Boolean(selectedRecepcionReserva) && (
+        <Suspense fallback={null}>
+          <LazyReservaRecepcionDrawer
+            reserva={selectedRecepcionReserva}
+            onClose={handleCloseRecepcionDrawer}
+            onSuccessCreated={handleRecepcionCreated}
+          />
+        </Suspense>
+      )}
     </div>
   );
-}
+});

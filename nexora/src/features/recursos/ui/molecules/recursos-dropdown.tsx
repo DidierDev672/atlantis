@@ -67,6 +67,9 @@ export const RecursosDropdown = memo(function RecursosDropdown({
   onLoadMoreOptions,
   hasMoreOptions: externalHasMore,
   isLoading: externalIsLoading,
+  hideLabel = false,
+  compact = false,
+  leadingIcon,
 }: RecursosDropdownProps) {
   const { policy } = useDeviceResourceProfile();
   const isComponentDisabled = isDisabled ?? disabled;
@@ -219,11 +222,16 @@ export const RecursosDropdown = memo(function RecursosDropdown({
 
   return (
     <MotionConfig reducedMotion={policy.enableAnimations ? 'user' : 'always'}>
-      <div ref={dropdownRef} className={cn('space-y-1.5', className)}>
+      <div
+        ref={dropdownRef}
+        className={cn(hideLabel ? undefined : 'space-y-1.5', className)}
+      >
         <label
           id={`${fieldId}-label`}
           htmlFor={fieldId}
-          className="text-ink block text-sm font-medium"
+          className={
+            hideLabel ? 'sr-only' : 'text-ink block text-sm font-medium'
+          }
         >
           {fieldLabel}
           {required ? (
@@ -247,6 +255,8 @@ export const RecursosDropdown = memo(function RecursosDropdown({
             displayText={singleSelectDisplayText}
             hasSingleValue={Boolean(selectedOption || resolvedValue)}
             placeholder={placeholder}
+            compact={compact}
+            leadingIcon={leadingIcon}
             onToggle={handleToggle}
             onRemoveMultiValue={handleRemoveMultiValue}
           />
