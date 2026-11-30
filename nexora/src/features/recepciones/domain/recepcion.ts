@@ -67,6 +67,11 @@ export const ESTADO_OPTIONS = [
   { value: 'cancelada', label: 'Cancelada' },
 ] as const
 
+export const UPDATE_ESTADO_OPTIONS = [
+  { value: 'finalizada', label: 'Finalizada (Check-Out)' },
+  { value: 'cancelada', label: 'Cancelada' },
+] as const
+
 export interface SedeInfo {
   id: string
   name: string
@@ -221,6 +226,21 @@ export interface RecepcionPayload {
   created_by: string
 }
 
+export type RecepcionUpdatePayload = Omit<RecepcionPayload, 'created_by'>
+
+export interface AssignedReservaReceptionContext {
+  stayId?: string | null
+  reservaId: string
+  roomId: string
+  roomLabel: string
+  personIds?: string[]
+  checkInDate?: string
+  checkOutDate?: string
+  paymentMethod?: string
+  securityDeposit?: number
+  remarks?: string
+}
+
 export interface Recepcion {
   id: string
   roomId: string
@@ -341,6 +361,22 @@ export function validateRecepcionInput(input: RecepcionInput): RecepcionValidati
 
   if (!input.estado || !input.estado.trim()) {
     errors.estado = 'Selecciona el estado de esta recepción.'
+  }
+
+  return errors
+}
+
+export function validateRecepcionUpdateInput(
+  input: Pick<RecepcionInput, 'estado' | 'habitacionId'>
+): RecepcionValidationErrors {
+  const errors: RecepcionValidationErrors = {}
+
+  if (!input.habitacionId || !input.habitacionId.trim()) {
+    errors.habitacionId = 'La reserva no tiene una habitación asignada válida.'
+  }
+
+  if (input.estado !== 'finalizada' && input.estado !== 'cancelada') {
+    errors.estado = 'Selecciona Finalizada (Check-Out) o Cancelada.'
   }
 
   return errors

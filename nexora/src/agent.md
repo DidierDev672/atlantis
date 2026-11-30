@@ -110,6 +110,26 @@ Todo módulo nuevo o modificado debe consultar el perfil unificado de hardware y
 - **Ahorro de datos y redes lentas:** Cuando `network.saveData`, `network.preferLightweightImages` o `network.tier` sea `'low'` / `'offline'`, evitar descargas de blobs pesados y desactivar precargas automáticas (`network.enableBackgroundMetadata` / `policy.allowPreloadAllBuildings`).
 - **Listados progresivos:** Cuando una lista o tabla requiera carga incremental de datos desde red, usar `InfiniteScroll` (`src/shared/ui/InfiniteScroll.tsx`) apoyado en `createInfiniteScrollBalancer` (`src/shared/lib/infinite-scroll-balancer.ts`) para evitar ráfagas de peticiones y ceder el hilo principal entre lotes.
 
+### 3.4 Rendimiento de listas y paneles en React
+
+**Idea central:** No trabajar con lo que el usuario no ve (equivalente web de *bounding volumes*): limitar el trabajo del navegador únicamente a lo que está en pantalla o a lo que realmente cambió.
+
+- **Cuándo aplicar:** Al optimizar rendimiento en React o cuando una vista muestre múltiples ítems (habitaciones por piso, reservas, salidas, folios, facturas, cartera, procesos de limpieza/lavandería/mantenimiento y daños) o al crear una lista nueva que pueda crecer.
+- **Regla 0 — Medir antes de optimizar:**
+  - Reproducir el escenario con volumen realista (cientos o miles de ítems).
+  - Medir con **React DevTools Profiler**, pestaña **Performance** de Chrome y **Lighthouse**, fijando una métrica objetivo (tiempo de render inicial, **INP** o FPS al hacer scroll).
+  - Aplicar **una técnica por vez** y volver a medir; si no hay mejora medible, revertir el cambio.
+  - **Umbral orientativo (no absoluto):** menos de `~100` ítems sencillos rara vez necesitan virtualización; con varios cientos de ítems o tarjetas pesadas, casi siempre sí.
+- **Orden recomendado de técnicas (de menor a mayor complejidad):**
+  1. **Traer menos datos:** Paginación o filtros en servidor (`useInfiniteQuery` cuando aplique), campos mínimos en listado y detalle bajo demanda al expandir.
+  2. **Evitar renders inútiles:** `key` estable por ID (nunca índice), `React.memo` en filas/tarjetas, props estables con `useCallback`/`useMemo` y estado local para cambios aislados a un solo ítem.
+  3. **Actualizar por ID:** En actualizaciones en tiempo real (WebSocket o polling), actualizar solo el registro modificado (p. ej. `setQueryData` o reemplazo por ID) sin recargar toda la lista.
+  4. **Filtros y búsqueda fluidos:** `useDeferredValue` o `useTransition` para filtrado local, y *debounce* de `250–300 ms` cuando la búsqueda consulte al servidor.
+  5. **`content-visibility: auto`:** Aplicar en secciones largas fuera de pantalla (p. ej. un piso plegado) como optimización CSS de bajo riesgo.
+  6. **CSS containment (`contain: layout paint`):** Aplicar en tarjetas que se actualizan con frecuencia para aislar su reflujo y repintado.
+  7. **Carga diferida de imágenes y datos:** Usar `loading="lazy"`, `decoding="async"`, `IntersectionObserver` para detalles al entrar en viewport y `React.lazy` + `Suspense` para rutas, drawers y modales pesados.
+  8. **Virtualización:** Adoptar virtualización (p. ej. `@tanstack/react-virtual` o carga progresiva con `InfiniteScroll`) para listas muy largas.
+
 ---
 
 ## 4. Tokens de Diseño, Estética Visual y Mensajes

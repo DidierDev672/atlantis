@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faCircleCheck,
@@ -38,7 +39,7 @@ const CATEGORY_STYLES = {
   },
 }
 
-export function ReservasFeedbackBanner({
+export const ReservasFeedbackBanner = memo(function ReservasFeedbackBanner({
   feedback,
   onDismiss,
 }: ReservasFeedbackBannerProps) {
@@ -74,4 +75,4 @@ export function ReservasFeedbackBanner({
       </button>
     </motion.div>
   )
-}
+})

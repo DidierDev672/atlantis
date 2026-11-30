@@ -1,14 +1,31 @@
 import axios from 'axios'
 import { api } from '../../../lib/api'
+import { BoundedTtlCache } from '../../../shared/lib/bounded-ttl-cache'
 import { validateStatusCode, type StatusCodeValidationResult } from '../../../shared/lib/status-code-validator'
 import type { ReservaApiDto, ReservaGuestItem, ReservaTone, ReservaViewItem } from '../domain/reserva-list-types'
+import {
+  extractStaysForVerification,
+  indexStaysByReservationId,
+  verifyReservaReceptionAndRoom,
+} from '../domain/reserva-reception-status'
 import { MOCK_PERSON_CATALOG, MOCK_RESERVAS_DATA, MOCK_ROOM_CATALOG } from './mock-reservas-data'
 import { executeBalancedRequest } from './api-load-balancer'
+import { fetchSharedPersons, fetchSharedRooms } from './reservas-shared-catalog'
 
 export interface FetchReservasResult {
   items: ReservaViewItem[]
   validation: StatusCodeValidationResult
   isFallback: boolean
+}
+
+const reservasListCache = new BoundedTtlCache<string, FetchReservasResult>(2, 90 * 1000)
+let inFlightReservasList: Promise<FetchReservasResult> | null = null
+
+export function invalidateReservasListCache(): void {
+  reservasListCache.clear()
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('nexora:reservas-updated'))
+  }
 }
 
 function parseReservaTone(state: string): { label: string; tone: ReservaTone } {
@@ -167,81 +184,137 @@ export function transformReservaDto(
   }
 }
 
-export async function fetchReservasFromApi(): Promise<FetchReservasResult> {
-  const roomsMap = new Map<string, string>()
-  const personsMap = new Map<string, string>()
+export async function fetchReservasFromApi(options?: {
+  forceRefresh?: boolean
+}): Promise<FetchReservasResult> {
+  const forceRefresh = Boolean(options?.forceRefresh)
+  if (!forceRefresh) {
+    const cached = reservasListCache.get('latest')
+    if (cached) return cached
+    if (inFlightReservasList) return inFlightReservasList
+  }
 
-  try {
-    const minChance = new Promise((resolve) => setTimeout(resolve, 500))
-    const [resRooms, resPersons] = await Promise.allSettled([
-      executeBalancedRequest(() =>
-        api.get<Array<{ id: string; number?: string; floor?: number }>>('/room', { validateStatus: () => true })
-      ),
-      executeBalancedRequest(() =>
-        api.get<Array<{ id: string; first_name?: string; last_name?: string; name?: string }>>('/persons', { validateStatus: () => true })
-      ),
-    ])
+  const runFetch = async (): Promise<FetchReservasResult> => {
+    const roomsMap = new Map<string, string>()
+    const personsMap = new Map<string, string>()
 
-    if (resRooms.status === 'fulfilled' && Array.isArray(resRooms.value.data)) {
-      resRooms.value.data.forEach((r) => {
-        roomsMap.set(r.id, `Habitación ${r.number ?? ''}${r.floor ? ` · Piso ${r.floor}` : ''}`.trim())
-      })
-    }
-    if (resPersons.status === 'fulfilled' && Array.isArray(resPersons.value.data)) {
-      resPersons.value.data.forEach((p) => {
-        const fullName = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || 'Huésped registrado'
-        personsMap.set(p.id, fullName)
-      })
-    }
+    try {
+      const [roomsRes, personsRes, reserveResult, stayResult] = await Promise.allSettled([
+        fetchSharedRooms({ forceRefresh }),
+        fetchSharedPersons({ forceRefresh }),
+        executeBalancedRequest(() =>
+          api.get<unknown>('/reserve', {
+            validateStatus: () => true,
+          })
+        ),
+        executeBalancedRequest(() =>
+          api.get<unknown>('/stay', {
+            validateStatus: () => true,
+          })
+        ),
+      ])
 
-    // Consumo balanceado del endpoint /reserve con el método GET
-    const [response] = await Promise.all([
-      executeBalancedRequest(() =>
-        api.get<unknown>('/reserve', {
-          validateStatus: () => true,
-        })
-      ),
-      minChance,
-    ])
+      const staysRecords = extractStaysForVerification(
+        stayResult.status === 'fulfilled' && validateStatusCode(stayResult.value.status).isValid
+          ? stayResult.value.data
+          : null
+      )
+      const staysByReservationId = indexStaysByReservationId(staysRecords)
 
-    // Validación de status code con status-code-validator.ts
-    const validation = validateStatusCode(response.status)
-
-    if (validation.isValid && response.data) {
-      const rawData = response.data
-      let staysList: ReservaApiDto[] = []
-
-      // Soporte tanto para Array directo como para envoltura JSON ({ data: [...] }, { stays: [...] }, { items: [...] } o single object)
-      if (Array.isArray(rawData)) {
-        staysList = rawData as ReservaApiDto[]
-      } else if (rawData && typeof rawData === 'object') {
-        const obj = rawData as Record<string, unknown>
-        if (Array.isArray(obj.data)) {
-          staysList = obj.data as ReservaApiDto[]
-        } else if (Array.isArray(obj.reserves)) {
-          staysList = obj.reserves as ReservaApiDto[]
-        } else if (Array.isArray(obj.stays)) {
-          staysList = obj.stays as ReservaApiDto[]
-        } else if (Array.isArray(obj.items)) {
-          staysList = obj.items as ReservaApiDto[]
-        } else if (obj.id) {
-          staysList = [obj as unknown as ReservaApiDto]
+      if (roomsRes.status === 'fulfilled' && roomsRes.value.ok) {
+        for (const r of roomsRes.value.items) {
+          roomsMap.set(
+            String(r.id),
+            `Habitación ${r.number ?? ''}${r.floor ? ` · Piso ${r.floor}` : ''}`.trim()
+          )
         }
       }
 
-      if (staysList.length > 0) {
-        const items = staysList.map((dto) => transformReservaDto(dto, roomsMap, personsMap))
-        return { items, validation, isFallback: false }
+      if (personsRes.status === 'fulfilled' && personsRes.value.ok) {
+        for (const p of personsRes.value.items) {
+          const fullName =
+            `${p.first_name || ''} ${p.last_name || ''}`.trim() ||
+            p.name ||
+            'Huésped registrado'
+          personsMap.set(String(p.id), fullName)
+        }
       }
-    }
 
-    // Si responde 200 pero vacío, o código no válido, aplicamos fallback ordenado
-    const fallbackItems = MOCK_RESERVAS_DATA.map((dto) => transformReservaDto(dto, roomsMap, personsMap))
-    return { items: fallbackItems, validation, isFallback: true }
-  } catch (error) {
-    const status = axios.isAxiosError(error) ? error.response?.status ?? 0 : 0
-    const validation = validateStatusCode(status)
-    const fallbackItems = MOCK_RESERVAS_DATA.map((dto) => transformReservaDto(dto, roomsMap, personsMap))
-    return { items: fallbackItems, validation, isFallback: true }
+      if (reserveResult.status !== 'fulfilled') {
+        throw reserveResult.reason
+      }
+
+      const response = reserveResult.value
+      const validation = validateStatusCode(response.status)
+
+      if (validation.isValid && response.data) {
+        const rawData = response.data
+        let staysList: ReservaApiDto[] = []
+
+        if (Array.isArray(rawData)) {
+          staysList = rawData as ReservaApiDto[]
+        } else if (rawData && typeof rawData === 'object') {
+          const obj = rawData as Record<string, unknown>
+          if (Array.isArray(obj.data)) {
+            staysList = obj.data as ReservaApiDto[]
+          } else if (Array.isArray(obj.reserves)) {
+            staysList = obj.reserves as ReservaApiDto[]
+          } else if (Array.isArray(obj.stays)) {
+            staysList = obj.stays as ReservaApiDto[]
+          } else if (Array.isArray(obj.items)) {
+            staysList = obj.items as ReservaApiDto[]
+          } else if (obj.id) {
+            staysList = [obj as unknown as ReservaApiDto]
+          }
+        }
+
+        if (staysList.length > 0) {
+          const items = staysList.map((dto) => {
+            const baseItem = transformReservaDto(dto, roomsMap, personsMap)
+            const receptionStatus = verifyReservaReceptionAndRoom(
+              baseItem,
+              staysByReservationId
+            )
+            const resolvedRoomId = receptionStatus.assignedRoomId || baseItem.roomId
+            const resolvedRoomName =
+              (resolvedRoomId ? roomsMap.get(resolvedRoomId) : undefined) ||
+              baseItem.roomDisplayName
+
+            return {
+              ...baseItem,
+              roomId: resolvedRoomId,
+              roomDisplayName: resolvedRoomName,
+              receptionStatus,
+            }
+          })
+          const okResult: FetchReservasResult = { items, validation, isFallback: false }
+          reservasListCache.set('latest', okResult)
+          return okResult
+        }
+      }
+
+      const fallbackItems = MOCK_RESERVAS_DATA.map((dto) => {
+        const baseItem = transformReservaDto(dto, roomsMap, personsMap)
+        return {
+          ...baseItem,
+          receptionStatus: verifyReservaReceptionAndRoom(baseItem, staysByReservationId),
+        }
+      })
+      return { items: fallbackItems, validation, isFallback: true }
+    } catch (error) {
+      const status = axios.isAxiosError(error) ? error.response?.status ?? 0 : 0
+      const validation = validateStatusCode(status)
+      const fallbackItems = MOCK_RESERVAS_DATA.map((dto) => transformReservaDto(dto, roomsMap, personsMap))
+      return { items: fallbackItems, validation, isFallback: true }
+    }
   }
+
+  const request = runFetch()
+  inFlightReservasList = request
+  void request.finally(() => {
+    if (inFlightReservasList === request) {
+      inFlightReservasList = null
+    }
+  })
+  return request
 }

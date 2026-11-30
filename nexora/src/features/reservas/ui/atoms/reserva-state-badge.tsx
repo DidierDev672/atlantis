@@ -1,8 +1,10 @@
+import { memo } from 'react';
 import { motion } from 'motion/react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faCircleCheck,
   faCircleDot,
+  faClock,
   faBan,
   faTriangleExclamation,
   type IconDefinition,
@@ -11,7 +13,13 @@ import { popIn } from '../../../../design-tokens/motion';
 import type { ReservaTone } from '../../domain/reserva-list-types';
 
 export type ReservaNormalizedState =
-  'completed' | 'progress' | 'canceled' | 'default';
+  | 'completed'
+  | 'scheduled'
+  | 'in_progress'
+  | 'warning'
+  | 'urgent'
+  | 'canceled'
+  | 'default';
 
 export interface ReservaStateBadgeProps {
   label: string;
@@ -29,12 +37,6 @@ interface StateStyleConfig {
   icon: IconDefinition;
 }
 
-/**
- * Paleta de colores solicitada para estados de reserva:
- * - #9ABC05 -> completed (Completada / Finalizada)
- * - #ffc926 -> progress (Progreso / En curso)
- * - #f96015 -> canceled (Cancelada)
- */
 const STATE_THEMES: Record<ReservaNormalizedState, StateStyleConfig> = {
   completed: {
     hex: '#9ABC05',
@@ -43,12 +45,33 @@ const STATE_THEMES: Record<ReservaNormalizedState, StateStyleConfig> = {
     textClass: 'text-[#586b03] dark:text-[#c4ea15]',
     icon: faCircleCheck,
   },
-  progress: {
-    hex: '#ffc926',
-    bg: 'rgba(255, 201, 38, 0.16)',
-    border: 'rgba(255, 201, 38, 0.45)',
-    textClass: 'text-[#7e5c00] dark:text-[#ffdc5c]',
+  scheduled: {
+    hex: '#10b981',
+    bg: 'rgba(16, 185, 129, 0.14)',
+    border: 'rgba(16, 185, 129, 0.35)',
+    textClass: 'text-emerald-800 dark:text-emerald-300',
+    icon: faCircleCheck,
+  },
+  in_progress: {
+    hex: '#3b82f6',
+    bg: 'rgba(59, 130, 246, 0.14)',
+    border: 'rgba(59, 130, 246, 0.35)',
+    textClass: 'text-blue-800 dark:text-blue-300',
     icon: faCircleDot,
+  },
+  warning: {
+    hex: '#d97706',
+    bg: 'rgba(245, 158, 11, 0.16)',
+    border: 'rgba(245, 158, 11, 0.42)',
+    textClass: 'text-amber-800 dark:text-amber-300',
+    icon: faClock,
+  },
+  urgent: {
+    hex: '#9c3b31',
+    bg: 'rgba(156, 59, 49, 0.14)',
+    border: 'rgba(156, 59, 49, 0.4)',
+    textClass: 'text-danger',
+    icon: faTriangleExclamation,
   },
   canceled: {
     hex: '#f96015',
@@ -66,7 +89,7 @@ const STATE_THEMES: Record<ReservaNormalizedState, StateStyleConfig> = {
   },
 };
 
-export function normalizeReservaState(
+function normalizeReservaState(
   status?: string,
   label?: string,
   tone?: ReservaTone
@@ -74,42 +97,63 @@ export function normalizeReservaState(
   const norm = `${status || ''} ${label || ''} ${tone || ''}`.toLowerCase();
 
   if (
+    norm.includes('cancelada') ||
+    norm.includes('canceled') ||
+    norm.includes('cancelled')
+  ) {
+    return 'canceled';
+  }
+
+  if (
+    norm.includes('finalizada') ||
     norm.includes('completed') ||
     norm.includes('completada') ||
-    norm.includes('finalizada') ||
-    norm.includes('confirmed') ||
-    norm.includes('confirmada') ||
-    tone === 'purple' ||
-    tone === 'emerald'
+    tone === 'purple'
   ) {
     return 'completed';
   }
 
   if (
-    norm.includes('progress') ||
-    norm.includes('progreso') ||
-    norm.includes('en curso') ||
-    norm.includes('pending') ||
-    norm.includes('pendiente') ||
-    tone === 'blue' ||
-    tone === 'amber'
+    norm.includes('entrega hoy') ||
+    norm.includes('límite vencido') ||
+    norm.includes('vencid') ||
+    tone === 'red'
   ) {
-    return 'progress';
+    return 'urgent';
   }
 
   if (
-    norm.includes('canceled') ||
-    norm.includes('cancelada') ||
-    norm.includes('cancelled') ||
-    tone === 'red'
+    norm.includes('próxima a entrega') ||
+    norm.includes('proxima a entrega') ||
+    norm.includes('pendiente') ||
+    norm.includes('pending') ||
+    tone === 'amber'
   ) {
-    return 'canceled';
+    return 'warning';
+  }
+
+  if (
+    norm.includes('programada') ||
+    norm.includes('confirmada') ||
+    norm.includes('confirmed') ||
+    tone === 'emerald'
+  ) {
+    return 'scheduled';
+  }
+
+  if (
+    norm.includes('en curso') ||
+    norm.includes('progreso') ||
+    norm.includes('progress') ||
+    tone === 'blue'
+  ) {
+    return 'in_progress';
   }
 
   return 'default';
 }
 
-export function ReservaStateBadge({
+export const ReservaStateBadge = memo(function ReservaStateBadge({
   label,
   tone,
   status,
@@ -126,20 +170,19 @@ export function ReservaStateBadge({
       variants={popIn}
       initial="hidden"
       animate="visible"
-      whileHover={{ scale: 1.05 }}
-      whileTap={{ scale: 0.96 }}
       style={{
         backgroundColor: config.bg,
         borderColor: config.border,
       }}
-      className={`inline-flex items-center rounded-full border font-semibold shadow-2xs backdrop-blur-xs transition-shadow select-none hover:shadow-xs ${sizeClass} ${config.textClass} ${className}`}
+      className={`inline-flex items-center rounded-full border font-semibold shadow-2xs select-none ${sizeClass} ${config.textClass} ${className}`}
     >
       <FontAwesomeIcon
         icon={config.icon}
         className="size-3 shrink-0"
         style={{ color: config.hex }}
+        aria-hidden="true"
       />
       <span className="leading-none">{label}</span>
     </motion.span>
   );
-}
+});

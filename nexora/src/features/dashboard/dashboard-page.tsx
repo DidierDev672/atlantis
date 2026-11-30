@@ -1,7 +1,17 @@
-import { Suspense, lazy, useState, useSyncExternalStore, type ComponentType } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+} from 'react';
+import { MotionConfig } from 'motion/react';
 import { PAGE_META, BACK_TO_CONFIG_PAGES, type NavId } from './ui/navigation';
 import { Sidebar } from './ui/organisms/sidebar';
 import { Header } from './ui/organisms/header';
+import { useDeviceResourceProfile } from '../../shared/lib/use-device-resource-profile';
 import { useRoleRouter } from '../../features/roles/application/use-role-router';
 import {
   canAccessGestionOperativaPage,
@@ -56,6 +66,7 @@ export function DashboardPage({
   onLogout,
   initialNavId,
 }: DashboardPageProps = {}) {
+  const { policy } = useDeviceResourceProfile();
   const { decision } = useRoleRouter();
   const canAccessGestion = useSyncExternalStore(
     subscribeToAuthPermissionChanges,
@@ -69,6 +80,7 @@ export function DashboardPage({
   );
   const [userNavId, setUserNavId] = useState<NavId | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [hqRevision, setHqRevision] = useState(0);
   const [sidebarPinned, setSidebarPinned] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('nexora.sidebar.pinned') === 'true';
@@ -77,7 +89,20 @@ export function DashboardPage({
     }
   });
 
-  const handleToggleSidebarPin = () => {
+  useEffect(() => {
+    const handleHeadquarterChange = () => {
+      setHqRevision((prev) => prev + 1);
+    };
+    window.addEventListener('nexora:headquarter-change', handleHeadquarterChange);
+    return () => {
+      window.removeEventListener(
+        'nexora:headquarter-change',
+        handleHeadquarterChange,
+      );
+    };
+  }, []);
+
+  const handleToggleSidebarPin = useCallback(() => {
     setSidebarPinned((prev) => {
       const next = !prev;
       try {
@@ -87,7 +112,7 @@ export function DashboardPage({
       }
       return next;
     });
-  };
+  }, []);
 
   // Si el usuario navegó explícitamente y tiene permiso sobre la ruta, se respeta su selección;
   // de lo contrario, se usa initialNavId o la redirección automática del switch por rol (ej. 'habitacion')
@@ -111,43 +136,51 @@ export function DashboardPage({
         }
       : rawMeta;
 
-  const navigate = (id: NavId) => {
+  const navigate = useCallback((id: NavId) => {
     const safeId: NavId = canAccessRoute(id) ? id : getDefaultRouteForCurrentUser();
     setUserNavId(safeId);
     setSidebarOpen(false);
-  };
+  }, []);
+
+  const handleOpenSidebar = useCallback(() => setSidebarOpen(true), []);
+  const handleCloseSidebar = useCallback(() => setSidebarOpen(false), []);
+  const handleNavigateHome = useCallback(() => navigate('home'), [navigate]);
 
   const isBackToConfigPage =
     canAccessRoute('configuracion') && BACK_TO_CONFIG_PAGES.includes(activeId);
-  const handleBackToConfig = () => navigate('configuracion');
+  const handleBackToConfig = useCallback(() => navigate('configuracion'), [navigate]);
 
   return (
-    <div className="bg-canvas text-ink relative min-h-screen">
-      <Sidebar
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-        activeId={activeId}
-        onNavigate={navigate}
-        pinned={sidebarPinned}
-        onTogglePin={handleToggleSidebarPin}
-      />
-
-      <div
-        className={`relative z-10 transition-[padding] duration-200 ease-out ${
-          sidebarPinned ? 'lg:pl-64' : 'lg:pl-20'
-        }`}
-      >
-        <Header
-          title={meta.title}
-          subtitle={meta.subtitle}
-          onOpenSidebar={() => setSidebarOpen(true)}
+    <MotionConfig reducedMotion={policy.enableAnimations ? 'user' : 'always'}>
+      <div className="bg-canvas text-ink relative min-h-screen">
+        <Sidebar
+          open={sidebarOpen}
+          onClose={handleCloseSidebar}
+          activeId={activeId}
           onNavigate={navigate}
-          onLogout={onLogout}
-          canGoBack={isBackToConfigPage}
-          onBack={handleBackToConfig}
+          pinned={sidebarPinned}
+          onTogglePin={handleToggleSidebarPin}
         />
 
-        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div
+          className={`relative z-10 transition-[padding] duration-200 ease-out ${
+            sidebarPinned ? 'lg:pl-64' : 'lg:pl-20'
+          }`}
+        >
+          <Header
+            title={meta.title}
+            subtitle={meta.subtitle}
+            onOpenSidebar={handleOpenSidebar}
+            onNavigate={navigate}
+            onLogout={onLogout}
+            canGoBack={isBackToConfigPage}
+            onBack={handleBackToConfig}
+          />
+
+          <main
+            key={hqRevision}
+            className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8"
+          >
           {activeId === 'home' ? (
             <HomeOverview onNavigate={navigate} />
           ) : activeId === 'perfil' ? (
@@ -190,11 +223,12 @@ export function DashboardPage({
               title={meta.title}
               message={meta.soonMessage}
               actionLabel="Volver al resumen"
-              onAction={() => navigate('home')}
+              onAction={handleNavigateHome}
             />
           )}
         </main>
       </div>
-    </div>
+      </div>
+    </MotionConfig>
   );
 }

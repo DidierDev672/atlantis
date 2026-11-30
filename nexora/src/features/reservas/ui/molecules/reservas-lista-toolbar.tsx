@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faMagnifyingGlass,
@@ -18,10 +19,16 @@ interface ReservasListaToolbarProps {
   onRefresh: () => void
   totalCount: number
   filteredCount: number
+  approachingCount?: number
+  recepcionadasCount?: number
+  enableAnimations?: boolean
 }
 
 const FILTER_OPTIONS = [
   { id: 'all', label: 'Todas' },
+  { id: 'proxima_entrega', label: 'Próximas a entrega' },
+  { id: 'recepcionadas', label: 'Recepcionadas' },
+  { id: 'por_recepcionar', label: 'Por recepcionar' },
   { id: 'confirmed', label: 'Confirmadas' },
   { id: 'pending', label: 'Pendientes' },
   { id: 'in progress', label: 'En curso' },
@@ -29,7 +36,7 @@ const FILTER_OPTIONS = [
   { id: 'canceled', label: 'Canceladas' },
 ]
 
-export function ReservasListaToolbar({
+export const ReservasListaToolbar = memo(function ReservasListaToolbar({
   viewMode,
   onViewModeChange,
   searchQuery,
@@ -40,6 +47,9 @@ export function ReservasListaToolbar({
   onRefresh,
   totalCount,
   filteredCount,
+  approachingCount = 0,
+  recepcionadasCount = 0,
+  enableAnimations = true,
 }: ReservasListaToolbarProps) {
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-line bg-panel p-4 shadow-2xs sm:p-5">
@@ -88,7 +98,13 @@ export function ReservasListaToolbar({
           >
             <FontAwesomeIcon
               icon={faRotateRight}
-              className={`size-3.5 ${refreshing ? 'animate-spin text-primary' : ''}`}
+              className={`size-3.5 ${
+                refreshing
+                  ? enableAnimations
+                    ? 'animate-spin text-primary'
+                    : 'text-primary'
+                  : ''
+              }`}
             />
           </button>
 
@@ -106,17 +122,39 @@ export function ReservasListaToolbar({
               key={opt.id}
               type="button"
               onClick={() => onStatusFilterChange(opt.id)}
-              className={`rounded-lg px-3 py-1 text-xs font-medium transition-all ${
+              className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium transition-all ${
                 isActive
                   ? 'bg-primary text-white shadow-xs'
                   : 'bg-surface/50 text-ink-muted hover:bg-surface hover:text-ink'
               }`}
             >
-              {opt.label}
+              <span>{opt.label}</span>
+              {opt.id === 'proxima_entrega' && approachingCount > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-danger/15 text-danger'
+                  }`}
+                >
+                  {approachingCount}
+                </span>
+              )}
+              {opt.id === 'recepcionadas' && recepcionadasCount > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  {recepcionadasCount}
+                </span>
+              )}
             </button>
           )
         })}
       </div>
     </div>
   )
-}
+})

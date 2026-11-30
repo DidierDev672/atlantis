@@ -1,3 +1,6 @@
+import type { ReservaTimelineStatus } from './reserva-timeline';
+import type { ReservaReceptionStatusResult } from './reserva-reception-status';
+
 export type ReservaViewMode = 'cards' | 'table';
 
 export interface StayApiDto {
@@ -61,5 +64,7 @@ export interface ReservaViewItem {
   remarks?: string;
   createdBy: string;
   createdAt?: string;
+  timeline?: ReservaTimelineStatus;
+  receptionStatus?: ReservaReceptionStatusResult;
 }
 

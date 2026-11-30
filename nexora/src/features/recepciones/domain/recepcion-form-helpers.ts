@@ -1,16 +1,24 @@
 import { readAuthTokenEmail } from '../../../shared/auth-storage'
 import {
+  validateStatusCode,
+  type StatusCodeValidationResult,
+} from '../../../shared/lib/status-code-validator'
+import { RecepcionApiError } from './recepcion-error'
+import {
   formatToIsoUtc,
   getDefaultCheckInDateTime,
   getDefaultCheckOutDateTime,
   normalizeMetodoPago,
   PAYMENT_METHOD_BACKEND_MAP,
   STATUS_BACKEND_MAP,
+  type AssignedReservaReceptionContext,
   type CamaInfo,
   type EdificioInfo,
   type HabitacionInfo,
+  type Recepcion,
   type RecepcionInput,
   type RecepcionPayload,
+  type RecepcionUpdatePayload,
   type ReservaInfo,
 } from './recepcion'
 
@@ -33,13 +41,15 @@ export function getCreatedByFromLocalStorage(): string {
   }
 }
 
-export function createInitialRecepcionFormValues(): RecepcionInput {
+export function createInitialRecepcionFormValues(
+  initialReservaId = ''
+): RecepcionInput {
   return {
     sedeId: '',
     edificioId: '',
     habitacionId: '',
     camaId: '',
-    reservaId: '',
+    reservaId: initialReservaId,
     huespedId: '',
     huespedIds: [],
     checkIn: getDefaultCheckInDateTime(),
@@ -235,6 +245,55 @@ export function buildRecepcionPayload(values: RecepcionInput): RecepcionPayload 
   }
 }
 
+export function buildRecepcionUpdatePayload(
+  values: RecepcionInput
+): RecepcionUpdatePayload {
+  const full = buildRecepcionPayload(values)
+  return {
+    room_id: full.room_id,
+    reservation_id: full.reservation_id,
+    person_ids: full.person_ids,
+    check_in_date: full.check_in_date,
+    check_out_date: full.check_out_date,
+    payment_method: full.payment_method,
+    security_deposit: full.security_deposit,
+    remarks: full.remarks,
+    status: full.status,
+  }
+}
+
+export function createInitialUpdateRecepcionFormValues(
+  ctx: AssignedReservaReceptionContext
+): RecepcionInput {
+  const personIds =
+    Array.isArray(ctx.personIds) && ctx.personIds.length > 0
+      ? ctx.personIds
+      : []
+
+  return {
+    sedeId: '',
+    edificioId: '',
+    habitacionId: ctx.roomId || '',
+    camaId: '',
+    reservaId: ctx.reservaId.startsWith('stay-') ? '' : ctx.reservaId,
+    huespedId: personIds[0] || '',
+    huespedIds: personIds,
+    checkIn: ctx.checkInDate
+      ? formatIsoToLocalDateTimeInput(ctx.checkInDate)
+      : getDefaultCheckInDateTime(),
+    checkOut: ctx.checkOutDate
+      ? formatIsoToLocalDateTimeInput(ctx.checkOutDate)
+      : getDefaultCheckOutDateTime(),
+    metodoPago: normalizeMetodoPago(ctx.paymentMethod),
+    depositoGarantia:
+      typeof ctx.securityDeposit === 'number' && !Number.isNaN(ctx.securityDeposit)
+        ? String(ctx.securityDeposit)
+        : '50000',
+    estado: 'finalizada',
+    observaciones: ctx.remarks ?? '',
+  }
+}
+
 export function mergeCatalogItemsById<T extends { id: string }>(
   incoming: T[],
   existing: T[]
@@ -265,4 +324,117 @@ export function mergeRoomsPreservingLocation(
     }
   }
   return Array.from(byId.values())
+}
+
+export function resolveReservaPrefill(
+  prev: RecepcionInput,
+  initialReservaId: string | undefined,
+  catalogs: RecepcionFormCatalogs
+): { nextValues: RecepcionInput; notice: string } | null {
+  if (!initialReservaId) return null
+  const matched = catalogs.reservas.find((r) => r.id === initialReservaId)
+  if (!matched) return null
+  return {
+    nextValues: applyRecepcionFieldUpdate(prev, 'reservaId', matched.id, catalogs),
+    notice: `Reserva vinculada: ${matched.guestName}. Ubicación y datos sincronizados automáticamente.`,
+  }
+}
+
+export function resolveRecepcionSubmitError(err: unknown): {
+  validation: StatusCodeValidationResult
+  message: string
+} {
+  const statusCode = err instanceof RecepcionApiError ? err.statusCode : 0
+  const validation = validateStatusCode(statusCode)
+  const fallbackMessage =
+    'No logramos completar el registro en este instante. La información ingresada sigue intacta; por favor verifica los datos e inténtalo nuevamente.'
+  const message =
+    err instanceof RecepcionApiError
+      ? err.serverMessage || validation.message || err.message || fallbackMessage
+      : validation.message || fallbackMessage
+
+  return { validation, message }
+}
+
+const INACTIVE_STAY_STATUSES = new Set([
+  'canceled',
+  'cancelled',
+  'cancelada',
+  'completed',
+  'completada',
+  'finalizada',
+])
+
+export function findMatchedStayForContext(
+  stays: Recepcion[],
+  ctx: AssignedReservaReceptionContext
+): Recepcion | undefined {
+  if (ctx.stayId) {
+    const byId = stays.find((s) => s.id === ctx.stayId)
+    if (byId) return byId
+  }
+  const cleanResId =
+    ctx.reservaId && !ctx.reservaId.startsWith('stay-') ? ctx.reservaId : ''
+  if (cleanResId) {
+    const byRes = stays.find(
+      (s) =>
+        s.reservaId === cleanResId &&
+        !INACTIVE_STAY_STATUSES.has((s.estado || '').trim().toLowerCase())
+    )
+    if (byRes) return byRes
+  }
+  if (ctx.roomId) {
+    return stays.find(
+      (s) =>
+        s.roomId === ctx.roomId &&
+        !INACTIVE_STAY_STATUSES.has((s.estado || '').trim().toLowerCase())
+    )
+  }
+  return undefined
+}
+
+export function mergeAssignedStayIntoForm(
+  prev: RecepcionInput,
+  ctx: AssignedReservaReceptionContext,
+  matchedStay?: Recepcion
+): RecepcionInput {
+  const personIds =
+    matchedStay?.person_ids && matchedStay.person_ids.length > 0
+      ? matchedStay.person_ids
+      : matchedStay?.guestId
+        ? [matchedStay.guestId]
+        : ctx.personIds && ctx.personIds.length > 0
+          ? ctx.personIds
+          : prev.huespedIds ?? []
+
+  const rawReservaId = matchedStay
+    ? (matchedStay.reservaId ?? '')
+    : ctx.reservaId
+  const cleanReservaId =
+    rawReservaId && !rawReservaId.startsWith('stay-') ? rawReservaId : ''
+
+  return {
+    ...prev,
+    habitacionId: matchedStay?.roomId || ctx.roomId || prev.habitacionId,
+    reservaId: cleanReservaId,
+    huespedId: personIds[0] || prev.huespedId || '',
+    huespedIds: personIds,
+    checkIn: matchedStay?.checkIn
+      ? formatIsoToLocalDateTimeInput(matchedStay.checkIn)
+      : prev.checkIn,
+    checkOut: matchedStay?.checkOut
+      ? formatIsoToLocalDateTimeInput(matchedStay.checkOut)
+      : prev.checkOut,
+    metodoPago: matchedStay?.metodoPago
+      ? normalizeMetodoPago(matchedStay.metodoPago)
+      : prev.metodoPago,
+    depositoGarantia:
+      typeof matchedStay?.depositoGarantia === 'number' &&
+      !Number.isNaN(matchedStay.depositoGarantia)
+        ? String(matchedStay.depositoGarantia)
+        : prev.depositoGarantia,
+    estado: 'finalizada',
+    observaciones:
+      prev.observaciones || matchedStay?.observaciones || ctx.remarks || '',
+  }
 }

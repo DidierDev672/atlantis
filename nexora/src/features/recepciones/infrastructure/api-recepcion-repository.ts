@@ -16,6 +16,7 @@ import {
   type HuespedInfo,
   type Recepcion,
   type RecepcionPayload,
+  type RecepcionUpdatePayload,
   type ReservaInfo,
   type SedeInfo,
   type SubSedeInfo,
@@ -31,6 +32,7 @@ import {
   SubSedeNotFoundException,
 } from '../domain/recepcion-error'
 import type { RecepcionRepository } from '../domain/recepcion-repository'
+import { getCreatedByFromLocalStorage } from '../domain/recepcion-form-helpers'
 
 interface RawStay {
   id?: string | number
@@ -194,6 +196,94 @@ export class ApiRecepcionRepository implements RecepcionRepository {
     return demo
   }
 
+  async updateRecepcion(
+    id: string,
+    payload: RecepcionUpdatePayload
+  ): Promise<Recepcion> {
+    const cleanId = encodeURIComponent(id)
+    try {
+      const response = await executeBalancedRequest(() =>
+        api.put<Record<string, unknown>>(`/stay/${cleanId}`, payload, {
+          validateStatus: () => true,
+        })
+      )
+
+      const validation = validateStatusCode(response.status)
+      if (validation.isValid) {
+        const updated = await this.buildEnrichedRecepcion(
+          { ...payload, created_by: getCreatedByFromLocalStorage() },
+          id
+        )
+        sharedCollectionCache.delete('rooms')
+        sharedCollectionCache.delete('reservas')
+        this.saveLocally(updated)
+        return updated
+      }
+
+      this.throwStayHttpError(response.status, response.data, validation.message, payload.room_id)
+    } catch (error: unknown) {
+      this.rethrowStayMutationError(error)
+    }
+  }
+
+  private throwStayHttpError(
+    status: number,
+    data: unknown,
+    validationMessage: string | null,
+    roomId: string
+  ): never {
+    const serverMsg =
+      typeof data === 'object' && data !== null
+        ? 'message' in data && typeof (data as { message?: unknown }).message === 'string'
+          ? (data as { message: string }).message
+          : 'error' in data && typeof (data as { error?: unknown }).error === 'string'
+            ? (data as { error: string }).error
+            : undefined
+        : undefined
+
+    const finalMsg =
+      serverMsg || validationMessage || `No fue posible procesar la estadía (${status})`
+
+    switch (status) {
+      case 400:
+      case 401:
+        throw new RecepcionApiError(status, finalMsg)
+      case 404:
+        throw new RecepcionNotFoundError('habitación o estadía', roomId)
+      case 409:
+        throw new RecepcionConflictError(finalMsg)
+      default:
+        throw new RecepcionApiError(status, finalMsg)
+    }
+  }
+
+  private rethrowStayMutationError(error: unknown): never {
+    if (error instanceof RecepcionApiError) {
+      throw error
+    }
+    if (isAxiosError(error)) {
+      if (!error.response) {
+        const netValidation = validateStatusCode(0)
+        throw new RecepcionNetworkError(
+          netValidation.message ||
+            'No se pudo establecer conexión con el servidor de estadías. Verifica tu conexión.'
+        )
+      }
+      const statusCode = error.response.status
+      const validation = validateStatusCode(statusCode)
+      const msg =
+        error.response.data?.message ||
+        error.response.data?.error ||
+        validation.message ||
+        error.message
+      throw new RecepcionApiError(statusCode, msg)
+    }
+    throw new RecepcionApiError(
+      0,
+      error instanceof Error ? error.message : 'Error inesperado al registrar o actualizar la recepción.'
+    )
+  }
+
   /**
    * Registra y persiste una nueva recepción/estadía en el backend (POST /stay).
    * Integra balanceo de carga preventivo (executeBalancedRequest) y validación de status code con status-code-validator.ts.
@@ -202,7 +292,7 @@ export class ApiRecepcionRepository implements RecepcionRepository {
     try {
       const response = await executeBalancedRequest(() =>
         api.post<Record<string, unknown>>('/stay', payload, {
-          validateStatus: () => true, // Permite validar cada status sin rechazo inmediato
+          validateStatus: () => true,
         }),
       )
 
@@ -222,53 +312,9 @@ export class ApiRecepcionRepository implements RecepcionRepository {
         return nuevaRecepcion
       }
 
-      // Extracción del mensaje entregado por el backend
-      const data = response.data
-      const serverMsg =
-        typeof data === 'object' && data !== null
-          ? 'message' in data && typeof data.message === 'string'
-            ? data.message
-            : 'error' in data && typeof data.error === 'string'
-              ? data.error
-              : undefined
-          : undefined
-
-      // Mensaje empático fundamentado en status-code-validator
-      const finalMsg = serverMsg || validation.message || `No fue posible registrar la estadía (${response.status})`
-
-      switch (response.status) {
-        case 400:
-          throw new RecepcionApiError(400, finalMsg)
-        case 401:
-          throw new RecepcionApiError(401, finalMsg)
-        case 404:
-          throw new RecepcionNotFoundError('habitación o reserva previa', payload.room_id)
-        case 409:
-          throw new RecepcionConflictError(finalMsg)
-        case 500:
-        default:
-          throw new RecepcionApiError(response.status, finalMsg)
-      }
+      this.throwStayHttpError(response.status, response.data, validation.message, payload.room_id)
     } catch (error: unknown) {
-      if (error instanceof RecepcionApiError) {
-        throw error
-      }
-      if (isAxiosError(error)) {
-        if (!error.response) {
-          const netValidation = validateStatusCode(0)
-          throw new RecepcionNetworkError(
-            netValidation.message || 'No se pudo establecer conexión con el servidor de estadías. Verifica tu conexión.',
-          )
-        }
-        const statusCode = error.response.status
-        const validation = validateStatusCode(statusCode)
-        const msg = error.response.data?.message || error.response.data?.error || validation.message || error.message
-        throw new RecepcionApiError(statusCode, msg)
-      }
-      throw new RecepcionApiError(
-        0,
-        error instanceof Error ? error.message : 'Error inesperado al registrar la recepción.',
-      )
+      this.rethrowStayMutationError(error)
     }
   }
 

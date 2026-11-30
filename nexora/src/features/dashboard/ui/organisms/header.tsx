@@ -1,32 +1,30 @@
-import { useEffect, useState } from 'react'
-import { motion } from 'motion/react'
-import { slideIn } from '../../../../design-tokens/motion'
-import { api } from '../../../../lib/api'
+import { memo, useMemo } from 'react';
+import { motion } from 'motion/react';
+import { slideIn } from '../../../../design-tokens/motion';
+import { useDeviceResourceProfile } from '../../../../shared/lib/use-device-resource-profile';
 import {
-  getActiveHeadquarterId,
-  getAllowedHeadquarters,
-  setActiveHeadquarterId,
-  type AllowedHeadquarterItem,
-} from '../../../../shared/auth-storage'
-import { MenuIcon } from '../icons'
-import { ThemeToggle } from '../atoms/theme-toggle'
-import { SearchField } from '../molecules/search-field'
-import { NotificationsMenu } from '../molecules/notifications-menu'
-import { UserMenu } from '../molecules/user-menu'
-
-import type { NavId } from '../navigation'
+  RecursosDropdown,
+  type DropdownOption,
+} from '../../../recursos/ui/molecules/recursos-dropdown';
+import { useActiveHeadquarter } from '../../application/use-active-headquarter';
+import { MenuIcon } from '../icons';
+import { ThemeToggle } from '../atoms/theme-toggle';
+import { HeaderQuickSearch } from '../molecules/header-quick-search';
+import { NotificationsMenu } from '../molecules/notifications-menu';
+import { UserMenu } from '../molecules/user-menu';
+import type { NavId } from '../navigation';
 
 export interface HeaderProps {
-  title: string
-  subtitle: string
-  onOpenSidebar: () => void
-  onNavigate?: (id: NavId) => void
-  onLogout?: () => void
-  canGoBack?: boolean
-  onBack?: () => void
+  title: string;
+  subtitle: string;
+  onOpenSidebar: () => void;
+  onNavigate?: (id: NavId) => void;
+  onLogout?: () => void;
+  canGoBack?: boolean;
+  onBack?: () => void;
 }
 
-export function Header({
+export const Header = memo(function Header({
   title,
   subtitle,
   onOpenSidebar,
@@ -35,68 +33,34 @@ export function Header({
   canGoBack,
   onBack,
 }: HeaderProps) {
-  const [query, setQuery] = useState('')
-  const [headquarters, setHeadquarters] = useState<AllowedHeadquarterItem[]>(() =>
-    getAllowedHeadquarters(),
-  )
-  const [activeHqId, setActiveHqIdState] = useState<string>(
-    () => getActiveHeadquarterId() ?? '',
-  )
+  const { policy } = useDeviceResourceProfile();
+  const { headquarters, activeHqId, handleHeadquarterSwitch } =
+    useActiveHeadquarter();
 
-  useEffect(() => {
-    let mounted = true
-    const syncFromStorage = () => {
-      if (!mounted) return
-      const allowed = getAllowedHeadquarters()
-      if (allowed.length > 0) {
-        setHeadquarters(allowed)
-      }
-      setActiveHqIdState(getActiveHeadquarterId() ?? allowed[0]?.id ?? '')
-    }
-
-    syncFromStorage()
-    api
-      .get<AllowedHeadquarterItem[]>('/headquarters')
-      .then((res) => {
-        if (!mounted || res.status !== 200 || !Array.isArray(res.data)) return
-        if (res.data.length > 0) {
-          setHeadquarters(res.data)
-          const current = getActiveHeadquarterId()
-          if (!current || !res.data.some((h) => h.id === current)) {
-            setActiveHeadquarterId(res.data[0].id)
-            setActiveHqIdState(res.data[0].id)
-          }
-        }
-      })
-      .catch(() => {
-        // Fallback silencioso a las sedes en sesión
-      })
-
-    window.addEventListener('nexora:auth-change', syncFromStorage)
-    window.addEventListener('nexora:headquarter-change', syncFromStorage)
-    return () => {
-      mounted = false
-      window.removeEventListener('nexora:auth-change', syncFromStorage)
-      window.removeEventListener('nexora:headquarter-change', syncFromStorage)
-    }
-  }, [])
-
-  const handleHeadquarterSwitch = (nextId: string) => {
-    setActiveHqIdState(nextId)
-    setActiveHeadquarterId(nextId)
-  }
+  const headquarterOptions = useMemo<DropdownOption[]>(
+    () =>
+      headquarters.map((hq) => ({
+        value: hq.id,
+        label: hq.name,
+        id: hq.id,
+        rawName: hq.name,
+      })),
+    [headquarters]
+  );
 
   return (
     <header
-      className="sticky top-0 z-40 border-b border-line bg-canvas/95 backdrop-blur-xs"
+      className={`sticky top-0 z-40 border-b border-line bg-canvas/95 ${
+        policy.enableBackdropBlur ? 'backdrop-blur-xs' : ''
+      }`}
     >
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
         <motion.button
           type="button"
-          whileTap={{ scale: 0.95 }}
+          whileTap={policy.enableAnimations ? { scale: 0.95 } : undefined}
           onClick={onOpenSidebar}
           aria-label="Abrir menú de navegación"
-          className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-ink-muted outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 lg:hidden"
+          className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg border border-line bg-panel text-ink-muted outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-primary/40 lg:hidden"
         >
           <MenuIcon className="size-5" />
         </motion.button>
@@ -104,12 +68,12 @@ export function Header({
         {canGoBack && onBack && (
           <motion.button
             type="button"
-            whileHover={{ x: -2 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={policy.enableAnimations ? { x: -2 } : undefined}
+            whileTap={policy.enableAnimations ? { scale: 0.95 } : undefined}
             onClick={onBack}
             aria-label="Volver atrás a Configuración"
             title="Volver atrás a Configuración"
-            className="group flex items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 text-xs font-bold text-primary shadow-2xs hover:border-primary/50 hover:bg-primary/5 transition-all cursor-pointer shrink-0"
+            className="group flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 text-xs font-bold text-primary shadow-2xs transition-all hover:border-primary/50 hover:bg-primary/5"
           >
             <svg
               viewBox="0 0 24 24"
@@ -128,47 +92,69 @@ export function Header({
         )}
 
         <motion.div
-          variants={slideIn}
-          initial="hidden"
-          animate="visible"
+          key={title}
+          variants={policy.enableAnimations ? slideIn : undefined}
+          initial={policy.enableAnimations ? 'hidden' : false}
+          animate={policy.enableAnimations ? 'visible' : undefined}
           className="min-w-0 flex-1"
         >
           <h1 className="truncate text-lg font-bold text-ink">{title}</h1>
           <p className="truncate text-xs text-ink-muted">{subtitle}</p>
         </motion.div>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          {headquarters.length > 0 && (
-            <div className="hidden sm:flex items-center gap-1.5 rounded-xl border border-line bg-panel px-2.5 py-1.5 text-xs">
-              <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
-              {headquarters.length > 1 ? (
-                <select
-                  aria-label="Cambiar sede activa"
+        <div className="flex min-w-0 shrink-0 items-center justify-end gap-2 sm:gap-3">
+          <div
+            className={`flex min-w-0 items-center justify-end gap-2 ${
+              headquarters.length > 0
+                ? 'md:w-[380px] lg:w-[480px] xl:w-[540px]'
+                : 'md:w-64 lg:w-72'
+            }`}
+          >
+            {headquarters.length > 1 ? (
+              <div className="w-[135px] min-w-0 sm:w-[180px] md:w-auto md:flex-[3_1_0%]">
+                <RecursosDropdown
+                  id="header-headquarter-selector"
+                  label="Cambiar sede activa"
+                  hideLabel
+                  compact
+                  searchable={headquarters.length > 5}
+                  searchPlaceholder="Buscar sede..."
+                  placeholder="Elegir sede..."
+                  options={headquarterOptions}
                   value={activeHqId}
-                  onChange={(event) => handleHeadquarterSwitch(event.target.value)}
-                  className="bg-transparent font-semibold text-ink outline-none cursor-pointer max-w-[160px] truncate"
-                >
-                  {headquarters.map((hq) => (
-                    <option key={hq.id} value={hq.id}>
-                      {hq.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="font-semibold text-ink max-w-[160px] truncate">
+                  onChange={handleHeadquarterSwitch}
+                  leadingIcon={
+                    <span
+                      className="size-2 shrink-0 rounded-full bg-emerald-500"
+                      aria-hidden="true"
+                    />
+                  }
+                  className="w-full"
+                />
+              </div>
+            ) : headquarters.length === 1 ? (
+              <div className="flex h-9 max-w-[140px] min-w-0 items-center gap-1.5 rounded-xl border border-line bg-panel px-2.5 py-1.5 text-xs sm:max-w-[180px] md:max-w-none md:flex-[3_1_0%]">
+                <span
+                  className="size-2 shrink-0 rounded-full bg-emerald-500"
+                  aria-hidden="true"
+                />
+                <span className="truncate font-semibold text-ink">
                   {headquarters[0]?.name}
                 </span>
-              )}
-            </div>
-          )}
-          <div className="hidden md:block">
-            <SearchField value={query} onChange={setQuery} className="w-56 lg:w-72" />
+              </div>
+            ) : null}
+
+            <HeaderQuickSearch
+              onNavigate={onNavigate}
+              className="md:flex-[2_1_0%]"
+            />
           </div>
+
           <ThemeToggle />
-          <NotificationsMenu />
+          <NotificationsMenu onNavigate={onNavigate} />
           <UserMenu onNavigate={onNavigate} onLogout={onLogout} />
         </div>
       </div>
     </header>
-  )
-}
+  );
+});

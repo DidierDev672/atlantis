@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { motion } from 'motion/react'
 import { fadeIn, fadeUp } from '../../../../design-tokens/motion'
+import { PlanetAlert } from '../../../../shared/alert/organisms/PlanetAlert'
 import { Button } from '../../../recursos/ui/atoms/button'
 import { useRecepcionForm } from '../../application/use-recepcion-form'
 import type { Recepcion } from '../../domain/recepcion'
@@ -34,6 +35,7 @@ export const RecepcionPanel = memo(function RecepcionPanel({
     estadoOptions,
     submitting,
     submitError,
+    submitValidation,
     successRecepcion,
     syncNotice,
     handleFieldChange,
@@ -118,37 +120,22 @@ export const RecepcionPanel = memo(function RecepcionPanel({
             onSubmit={handleSubmit}
           />
 
-          {submitError && (
-            <motion.div
-              variants={fadeUp}
-              initial="hidden"
-              animate="visible"
-              role="alert"
-              className="mt-6 flex flex-col sm:flex-row items-start gap-3.5 rounded-2xl border border-danger/25 bg-danger/5 p-4 sm:p-5 text-ink"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-danger/15 text-danger">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  className="size-5"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" y1="8" x2="12" y2="12" />
-                  <line x1="12" y1="16" x2="12.01" y2="16" />
-                </svg>
-              </span>
-              <div className="space-y-1">
-                <p className="text-sm font-bold text-ink">
-                  No pudimos completar el registro en este momento
-                </p>
-                <p className="text-xs leading-relaxed text-ink-muted">
-                  {submitError}
-                </p>
-              </div>
-            </motion.div>
+          {(submitValidation?.alertProps || submitError) && (
+            <div className="mt-6">
+              <PlanetAlert
+                variant={submitValidation?.alertProps?.variant ?? 'danger'}
+                planet={submitValidation?.alertProps?.planet ?? 'mars'}
+                title={
+                  submitValidation?.alertProps?.title ??
+                  'No pudimos completar el registro en este momento'
+                }
+                message={
+                  submitError ??
+                  submitValidation?.alertProps?.message ??
+                  undefined
+                }
+              />
+            </div>
           )}
         </>
       )}

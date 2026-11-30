@@ -1,46 +1,85 @@
-import { useState } from 'react'
-import { cn } from '../lib/cn'
+import {
+  Suspense,
+  lazy,
+  memo,
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+} from 'react';
+import { cn } from '../lib/cn';
 import {
   ChevronDownIcon,
   LogOutIcon,
   SettingsIcon,
   UserIcon,
-} from '../icons'
-import { MenuItem, MenuPopover } from './menu-popover'
-import { useNavbarUser } from '../../application/use-navbar-user'
-import { LogoutGoodbyeModal } from './logout-goodbye-modal'
-import { clearAuthSession, canAccessRoute } from '../../../../shared/auth-storage'
+} from '../icons';
+import { MenuItem, MenuPopover } from './menu-popover';
+import { useNavbarUser } from '../../application/use-navbar-user';
+import { canAccessRoute, clearAuthSession } from '../../../../shared/auth-storage';
+import type { NavId } from '../navigation';
 
-import type { NavId } from '../navigation'
+type LogoutGoodbyeModalProps = ComponentProps<
+  typeof import('./logout-goodbye-modal')['LogoutGoodbyeModal']
+>;
+
+const LazyLogoutGoodbyeModal = lazy<ComponentType<LogoutGoodbyeModalProps>>(
+  async () => {
+    try {
+      const mod = await import('./logout-goodbye-modal');
+      return { default: mod.LogoutGoodbyeModal };
+    } catch (error) {
+      console.error('Error cargando LogoutGoodbyeModal:', error);
+      const Fallback: ComponentType<LogoutGoodbyeModalProps> = ({
+        onComplete,
+      }) => {
+        useEffect(() => {
+          onComplete();
+        }, [onComplete]);
+        return null;
+      };
+      return { default: Fallback };
+    }
+  }
+);
 
 export interface UserMenuProps {
-  onNavigate?: (id: NavId) => void
-  onLogout?: () => void
+  onNavigate?: (id: NavId) => void;
+  onLogout?: () => void;
 }
 
-export function UserMenu({ onNavigate, onLogout }: UserMenuProps = {}) {
-  const { name, initials, email } = useNavbarUser()
-  const [showGoodbye, setShowGoodbye] = useState(false)
-  const [farewellName, setFarewellName] = useState('')
-  const showConfiguracion = canAccessRoute('configuracion')
+export const UserMenu = memo(function UserMenu({
+  onNavigate,
+  onLogout,
+}: UserMenuProps = {}) {
+  const { name, initials, email } = useNavbarUser();
+  const [showGoodbye, setShowGoodbye] = useState(false);
+  const [farewellName, setFarewellName] = useState('');
+  const showConfiguracion = canAccessRoute('configuracion');
 
-  const handleLogoutClick = () => {
-    // 1. Guardar el nombre para personalizar el mensaje de despedida antes de limpiar
-    setFarewellName(name)
+  const handleLogoutClick = useCallback(() => {
+    // 1. Guardar nombre antes de limpiar sesión
+    setFarewellName(name);
+    // 2. Borrar auth_user y tokens de acceso inmediatamente
+    clearAuthSession();
+    // 3. Mostrar experiencia de despedida bajo demanda
+    setShowGoodbye(true);
+  }, [name]);
 
-    // 2. Borrar inmediatamente auth_user y los tokens de acceso del localStorage
-    clearAuthSession()
+  const handleCompleteLogout = useCallback(() => {
+    setShowGoodbye(false);
+    onLogout?.();
+    window.dispatchEvent(new Event('nexora:auth-logout'));
+  }, [onLogout]);
 
-    // 3. Mostrar la experiencia de despedida psicológica
-    setShowGoodbye(true)
-  }
+  const handleOpenProfile = useCallback(() => {
+    onNavigate?.('perfil');
+  }, [onNavigate]);
 
-  const handleCompleteLogout = () => {
-    setShowGoodbye(false)
-    // 4. Redirigir y retornar a la pantalla de login
-    onLogout?.()
-    window.dispatchEvent(new Event('nexora:auth-logout'))
-  }
+  const handleOpenConfig = useCallback(() => {
+    onNavigate?.('configuracion');
+  }, [onNavigate]);
 
   return (
     <>
@@ -56,7 +95,7 @@ export function UserMenu({ onNavigate, onLogout }: UserMenuProps = {}) {
             <ChevronDownIcon
               className={cn(
                 'hidden size-4 text-ink-muted transition-transform min-[420px]:block',
-                open && 'rotate-180',
+                open && 'rotate-180'
               )}
             />
           </span>
@@ -67,7 +106,9 @@ export function UserMenu({ onNavigate, onLogout }: UserMenuProps = {}) {
             {initials}
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold text-ink">{name}</span>
+            <span className="block truncate text-sm font-semibold text-ink">
+              {name}
+            </span>
             <span className="block text-xs text-ink-muted">{email}</span>
           </span>
         </div>
@@ -75,13 +116,13 @@ export function UserMenu({ onNavigate, onLogout }: UserMenuProps = {}) {
           <MenuItem
             icon={<UserIcon className="size-4" />}
             label="Ver mi perfil"
-            onClick={() => onNavigate?.('perfil')}
+            onClick={handleOpenProfile}
           />
           {showConfiguracion && (
             <MenuItem
               icon={<SettingsIcon className="size-4" />}
               label="Configuración"
-              onClick={() => onNavigate?.('configuracion')}
+              onClick={handleOpenConfig}
             />
           )}
           <MenuItem
@@ -94,11 +135,13 @@ export function UserMenu({ onNavigate, onLogout }: UserMenuProps = {}) {
       </MenuPopover>
 
       {showGoodbye && (
-        <LogoutGoodbyeModal
-          userName={farewellName}
-          onComplete={handleCompleteLogout}
-        />
+        <Suspense fallback={null}>
+          <LazyLogoutGoodbyeModal
+            userName={farewellName}
+            onComplete={handleCompleteLogout}
+          />
+        </Suspense>
       )}
     </>
-  )
-}
+  );
+});

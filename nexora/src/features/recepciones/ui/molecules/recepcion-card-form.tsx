@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo } from 'react';
+import { Suspense, lazy, memo, useCallback } from 'react';
 import { motion } from 'motion/react';
 import { fadeIn } from '../../../../design-tokens/motion';
 import type { StatusCodeValidationResult } from '../../../../shared/lib/status-code-validator';
@@ -27,6 +27,9 @@ const LazyRecepcionLocationFields = lazy(
 const LazyRecepcionStayDetailsFields = lazy(
   () => import('./recepcion-stay-details-fields')
 );
+const LazyRecepcionUpdateAssignedFields = lazy(
+  () => import('./recepcion-update-assigned-fields')
+);
 
 const NOOP_TOGGLE_LOCATION = () => {};
 
@@ -47,6 +50,8 @@ export interface RecepcionCardFormProps {
   detectedHeadquarter?: SedeInfo | null;
   detectedSubHeadquarter?: SubSedeInfo | null;
   isLocationLocked?: boolean;
+  isAssignedRoomMode?: boolean;
+  assignedRoomLabel?: string;
   submitting: boolean;
   syncNotice: string | null;
   onToggleManualLocation?: () => void;
@@ -78,6 +83,8 @@ export const RecepcionCardForm = memo(function RecepcionCardForm({
   detectedHeadquarter = null,
   detectedSubHeadquarter = null,
   isLocationLocked = false,
+  isAssignedRoomMode = false,
+  assignedRoomLabel = '',
   submitting,
   syncNotice,
   onToggleManualLocation = NOOP_TOGGLE_LOCATION,
@@ -91,6 +98,10 @@ export const RecepcionCardForm = memo(function RecepcionCardForm({
     confirmingDuration: 450,
   });
 
+  const handlePreloadOverlay = useCallback(() => {
+    void import('./recepcion-submit-overlay');
+  }, []);
+
   return (
     <motion.div
       variants={fadeIn}
@@ -103,6 +114,7 @@ export const RecepcionCardForm = memo(function RecepcionCardForm({
           <LazyRecepcionSubmitOverlay
             visible={submitting || isBalancedVisible}
             stage={stage}
+            isUpdateMode={isAssignedRoomMode}
           />
         </Suspense>
       )}
@@ -110,8 +122,16 @@ export const RecepcionCardForm = memo(function RecepcionCardForm({
       <Loading
         visible={loadingDependencies}
         variant="overlay"
-        label="Consultando reservas y recursos…"
-        description="Obteniendo reservas desde /reserve con balanceo de carga…"
+        label={
+          isAssignedRoomMode
+            ? 'Consultando estadía asignada…'
+            : 'Consultando reservas y recursos…'
+        }
+        description={
+          isAssignedRoomMode
+            ? 'Sincronizando detalles desde /stay con balanceo de carga…'
+            : 'Obteniendo reservas desde /reserve con balanceo de carga…'
+        }
       />
 
       {syncNotice && (
@@ -139,72 +159,94 @@ export const RecepcionCardForm = memo(function RecepcionCardForm({
 
       <form onSubmit={onSubmit} noValidate className="space-y-6">
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-          <Suspense
-            fallback={
-              <div className="bg-line/35 h-16 animate-pulse rounded-xl sm:col-span-2" />
-            }
-          >
-            <LazyRecepcionReservaField
-              reservaId={formValues.reservaId}
-              reservaDropdownOptions={reservaDropdownOptions}
-              error={errors.reservaId}
-              loadingDependencies={loadingDependencies}
-              submitting={submitting}
-              onFieldChange={onFieldChange}
-            />
-          </Suspense>
+          {isAssignedRoomMode ? (
+            <Suspense
+              fallback={
+                <div className="bg-line/35 h-48 animate-pulse rounded-xl sm:col-span-2" />
+              }
+            >
+              <LazyRecepcionUpdateAssignedFields
+                assignedRoomLabel={assignedRoomLabel}
+                formValues={formValues}
+                errors={errors}
+                estadoOptions={estadoOptions as DropdownOption[]}
+                loadingDependencies={loadingDependencies}
+                onFieldChange={onFieldChange}
+              />
+            </Suspense>
+          ) : (
+            <>
+              <Suspense
+                fallback={
+                  <div className="bg-line/35 h-16 animate-pulse rounded-xl sm:col-span-2" />
+                }
+              >
+                <LazyRecepcionReservaField
+                  reservaId={formValues.reservaId}
+                  reservaDropdownOptions={reservaDropdownOptions}
+                  error={errors.reservaId}
+                  loadingDependencies={loadingDependencies}
+                  submitting={submitting}
+                  onFieldChange={onFieldChange}
+                />
+              </Suspense>
 
-          <Suspense
-            fallback={
-              <div className="border-line/80 bg-canvas/60 h-44 animate-pulse rounded-2xl border sm:col-span-2" />
-            }
-          >
-            <LazyRecepcionLocationFields
-              formValues={formValues}
-              errors={errors}
-              sedeOptions={sedeOptions}
-              edificioOptions={edificioOptions}
-              habitacionOptions={habitacionDropdownOptions}
-              camaOptions={camaOptions}
-              loadingDependencies={loadingDependencies}
-              loadingLocation={loadingLocation}
-              submitting={submitting}
-              isLocationLocked={isLocationLocked}
-              detectedHeadquarter={detectedHeadquarter}
-              detectedSubHeadquarter={detectedSubHeadquarter}
-              locationValidationError={locationValidationError}
-              onToggleManualLocation={onToggleManualLocation}
-              onFieldChange={onFieldChange}
-            />
-          </Suspense>
+              <Suspense
+                fallback={
+                  <div className="border-line/80 bg-canvas/60 h-44 animate-pulse rounded-2xl border sm:col-span-2" />
+                }
+              >
+                <LazyRecepcionLocationFields
+                  formValues={formValues}
+                  errors={errors}
+                  sedeOptions={sedeOptions}
+                  edificioOptions={edificioOptions}
+                  habitacionOptions={habitacionDropdownOptions}
+                  camaOptions={camaOptions}
+                  loadingDependencies={loadingDependencies}
+                  loadingLocation={loadingLocation}
+                  submitting={submitting}
+                  isLocationLocked={isLocationLocked}
+                  detectedHeadquarter={detectedHeadquarter}
+                  detectedSubHeadquarter={detectedSubHeadquarter}
+                  locationValidationError={locationValidationError}
+                  onToggleManualLocation={onToggleManualLocation}
+                  onFieldChange={onFieldChange}
+                />
+              </Suspense>
 
-          <Suspense
-            fallback={
-              <div className="bg-line/35 h-48 animate-pulse rounded-xl sm:col-span-2" />
-            }
-          >
-            <LazyRecepcionStayDetailsFields
-              formValues={formValues}
-              errors={errors}
-              huespedDropdownOptions={huespedDropdownOptions}
-              metodoPagoOptions={metodoPagoOptions}
-              estadoOptions={estadoOptions}
-              loadingDependencies={loadingDependencies}
-              submitting={submitting}
-              onFieldChange={onFieldChange}
-            />
-          </Suspense>
+              <Suspense
+                fallback={
+                  <div className="bg-line/35 h-48 animate-pulse rounded-xl sm:col-span-2" />
+                }
+              >
+                <LazyRecepcionStayDetailsFields
+                  formValues={formValues}
+                  errors={errors}
+                  huespedDropdownOptions={huespedDropdownOptions}
+                  metodoPagoOptions={metodoPagoOptions}
+                  estadoOptions={estadoOptions}
+                  loadingDependencies={loadingDependencies}
+                  submitting={submitting}
+                  onFieldChange={onFieldChange}
+                />
+              </Suspense>
+            </>
+          )}
         </div>
 
         <div className="border-line/60 flex flex-col-reverse items-center justify-between gap-3 border-t pt-4 sm:flex-row">
           <p className="text-ink-soft text-center text-xs sm:text-left">
-            Al registrar, se actualizará el estado de la habitación y se emitirá
-            el comprobante.
+            {isAssignedRoomMode
+              ? 'Al confirmar, se actualizará el estado de la estadía en PUT /stay/{id}.'
+              : 'Al registrar, se actualizará el estado de la habitación y se emitirá el comprobante.'}
           </p>
           <Button
             type="submit"
             variant="primary"
             disabled={submitting || isBalancedVisible || loadingDependencies}
+            onMouseEnter={handlePreloadOverlay}
+            onFocus={handlePreloadOverlay}
             className="w-full px-6 py-2.5 text-sm font-semibold transition-all sm:w-auto"
           >
             {submitting || isBalancedVisible ? (
@@ -214,8 +256,12 @@ export const RecepcionCardForm = memo(function RecepcionCardForm({
                   {stage === 'preparing'
                     ? 'Preparando payload…'
                     : stage === 'transmitting'
-                      ? 'Despegando y transmitiendo…'
-                      : '¡Recepción confirmada!'}
+                      ? isAssignedRoomMode
+                        ? 'Actualizando estadía…'
+                        : 'Despegando y transmitiendo…'
+                      : isAssignedRoomMode
+                        ? '¡Estadía actualizada!'
+                        : '¡Recepción confirmada!'}
                 </span>
               </span>
             ) : (

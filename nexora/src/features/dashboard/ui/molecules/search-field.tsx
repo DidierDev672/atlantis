@@ -1,16 +1,19 @@
-import { SearchIcon } from '../icons'
+import { memo, type KeyboardEventHandler } from 'react';
+import { SearchIcon } from '../icons';
 
 export interface SearchFieldProps {
-  value: string
-  onChange: (value: string) => void
-  placeholder?: string
-  className?: string
+  value: string;
+  onChange: (value: string) => void;
+  onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
+  placeholder?: string;
+  className?: string;
 }
 
-export function SearchField({
+export const SearchField = memo(function SearchField({
   value,
   onChange,
-  placeholder = 'Buscar en el panel…',
+  onKeyDown,
+  placeholder = 'Buscar módulo o sección…',
   className,
 }: SearchFieldProps) {
   return (
@@ -21,9 +24,10 @@ export function SearchField({
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={onKeyDown}
         placeholder={placeholder}
         className="h-9 w-full rounded-lg border border-line bg-panel pl-9 pr-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-soft focus:border-primary/40 focus:ring-2 focus:ring-primary/25"
       />
     </label>
-  )
-}
+  );
+});
