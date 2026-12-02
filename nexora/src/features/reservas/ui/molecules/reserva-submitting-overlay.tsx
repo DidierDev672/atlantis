@@ -69,8 +69,8 @@ export const ReservaSubmittingOverlay = memo(function ReservaSubmittingOverlay()
             Creando y asegurando reserva…
           </h4>
           <p className="text-ink-muted text-xs leading-relaxed">
-            Transmitiendo el payload al endpoint /reserve con balanceo de carga.
-            Tus datos están seguros.
+            Transmitiendo la reserva con balanceo de carga. Tus datos están
+            seguros.
           </p>
         </div>
       </div>

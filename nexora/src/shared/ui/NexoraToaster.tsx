@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Toaster } from 'sonner';
-import { useTheme } from '../theme/theme-context';
+import { useTheme } from '../theme/theme-utils';
 
 export const NexoraToaster = memo(function NexoraToaster() {
   const { theme } = useTheme();

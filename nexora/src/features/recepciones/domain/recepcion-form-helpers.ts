@@ -246,19 +246,36 @@ export function buildRecepcionPayload(values: RecepcionInput): RecepcionPayload 
 }
 
 export function buildRecepcionUpdatePayload(
-  values: RecepcionInput
+  values: RecepcionInput,
+  ctx?: AssignedReservaReceptionContext
 ): RecepcionUpdatePayload {
-  const full = buildRecepcionPayload(values)
+  const checkInDate = formatToIsoUtc(values.checkIn)
+  const checkOutDate = formatToIsoUtc(values.checkOut)
+  const personId =
+    values.huespedId ||
+    values.huespedIds?.[0] ||
+    ctx?.personId ||
+    ctx?.personIds?.[0] ||
+    ''
+  const backendState =
+    STATUS_BACKEND_MAP[values.estado] ||
+    (values.estado?.toLowerCase() === 'finalizada' ? 'completed' : values.estado) ||
+    'canceled'
+  const numberOfGuests =
+    ctx?.numberOfGuests ||
+    (Array.isArray(values.huespedIds) && values.huespedIds.length > 0
+      ? values.huespedIds.length
+      : 1)
+  const totalPrice = typeof ctx?.totalPrice === 'number' ? ctx.totalPrice : 0
+
   return {
-    room_id: full.room_id,
-    reservation_id: full.reservation_id,
-    person_ids: full.person_ids,
-    check_in_date: full.check_in_date,
-    check_out_date: full.check_out_date,
-    payment_method: full.payment_method,
-    security_deposit: full.security_deposit,
-    remarks: full.remarks,
-    status: full.status,
+    room_id: values.habitacionId || ctx?.roomId || '',
+    person_id: personId,
+    check_in_date: checkInDate,
+    check_out_date: checkOutDate,
+    number_of_guests: numberOfGuests,
+    state: backendState,
+    total_price: totalPrice,
   }
 }
 
@@ -289,8 +306,15 @@ export function createInitialUpdateRecepcionFormValues(
       typeof ctx.securityDeposit === 'number' && !Number.isNaN(ctx.securityDeposit)
         ? String(ctx.securityDeposit)
         : '50000',
-    estado: 'finalizada',
-    observaciones: ctx.remarks ?? '',
+    estado:
+      ctx.isCheckInExpired5Days || ctx.initialEstado === 'cancelada'
+        ? 'cancelada'
+        : ctx.initialEstado || 'finalizada',
+    observaciones:
+      ctx.isCheckInExpired5Days
+        ? ctx.remarks ||
+          'Cancelada automáticamente: la fecha de entrada superó el límite de 5 días.'
+        : ctx.remarks ?? '',
   }
 }
 
@@ -433,8 +457,14 @@ export function mergeAssignedStayIntoForm(
       !Number.isNaN(matchedStay.depositoGarantia)
         ? String(matchedStay.depositoGarantia)
         : prev.depositoGarantia,
-    estado: 'finalizada',
+    estado:
+      ctx.isCheckInExpired5Days || ctx.initialEstado === 'cancelada'
+        ? 'cancelada'
+        : ctx.initialEstado || 'finalizada',
     observaciones:
-      prev.observaciones || matchedStay?.observaciones || ctx.remarks || '',
+      ctx.isCheckInExpired5Days
+        ? ctx.remarks ||
+          'Cancelada automáticamente: la fecha de entrada superó el límite de 5 días.'
+        : prev.observaciones || matchedStay?.observaciones || ctx.remarks || '',
   }
 }

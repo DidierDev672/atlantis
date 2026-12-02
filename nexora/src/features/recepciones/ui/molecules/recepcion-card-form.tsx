@@ -52,6 +52,7 @@ export interface RecepcionCardFormProps {
   isLocationLocked?: boolean;
   isAssignedRoomMode?: boolean;
   assignedRoomLabel?: string;
+  isCheckInExpired5Days?: boolean;
   submitting: boolean;
   syncNotice: string | null;
   onToggleManualLocation?: () => void;
@@ -85,6 +86,7 @@ export const RecepcionCardForm = memo(function RecepcionCardForm({
   isLocationLocked = false,
   isAssignedRoomMode = false,
   assignedRoomLabel = '',
+  isCheckInExpired5Days = false,
   submitting,
   syncNotice,
   onToggleManualLocation = NOOP_TOGGLE_LOCATION,
@@ -171,6 +173,7 @@ export const RecepcionCardForm = memo(function RecepcionCardForm({
                 errors={errors}
                 estadoOptions={estadoOptions as DropdownOption[]}
                 loadingDependencies={loadingDependencies}
+                isCheckInExpired5Days={isCheckInExpired5Days}
                 onFieldChange={onFieldChange}
               />
             </Suspense>
@@ -237,9 +240,8 @@ export const RecepcionCardForm = memo(function RecepcionCardForm({
 
         <div className="border-line/60 flex flex-col-reverse items-center justify-between gap-3 border-t pt-4 sm:flex-row">
           <p className="text-ink-soft text-center text-xs sm:text-left">
-            {isAssignedRoomMode
-              ? 'Al confirmar, se actualizará el estado de la estadía en PUT /stay/{id}.'
-              : 'Al registrar, se actualizará el estado de la habitación y se emitirá el comprobante.'}
+            Al registrar, se actualizará el estado de la habitación y se emitirá
+            el comprobante.
           </p>
           <Button
             type="submit"

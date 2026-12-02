@@ -16,6 +16,7 @@ export interface RecepcionUpdateAssignedFieldsProps {
   errors: RecepcionValidationErrors
   estadoOptions: DropdownOption[]
   loadingDependencies: boolean
+  isCheckInExpired5Days?: boolean
   onFieldChange: (
     field: keyof RecepcionInput,
     value: string | number | string[]
@@ -29,6 +30,7 @@ export const RecepcionUpdateAssignedFields = memo(
     errors,
     estadoOptions,
     loadingDependencies,
+    isCheckInExpired5Days = false,
     onFieldChange,
   }: RecepcionUpdateAssignedFieldsProps) {
     return (
@@ -47,9 +49,15 @@ export const RecepcionUpdateAssignedFields = memo(
               </p>
             </div>
           </div>
-          <span className="rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#8B6F14]">
-            Estadía activa
-          </span>
+          {isCheckInExpired5Days ? (
+            <span className="rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
+              Límite vencido (+5 días)
+            </span>
+          ) : (
+            <span className="rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#8B6F14]">
+              Estadía activa
+            </span>
+          )}
         </div>
 
         <RecursosDropdown
@@ -59,7 +67,7 @@ export const RecepcionUpdateAssignedFields = memo(
           options={estadoOptions}
           onChange={(val) => onFieldChange('estado', val)}
           placeholder="Selecciona el nuevo estado"
-          disabled={loadingDependencies}
+          disabled={loadingDependencies || isCheckInExpired5Days}
           error={errors.estado}
           required
         />

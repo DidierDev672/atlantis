@@ -57,9 +57,11 @@ export function useRecepcionForm(
   initialReservaId?: string,
   assignedContext?: AssignedReservaReceptionContext
 ) {
-  const isAssignedRoomMode = Boolean(assignedContext?.roomId)
+  const isAssignedRoomMode = Boolean(
+    assignedContext?.roomId || assignedContext?.isCheckInExpired5Days
+  )
   const [formValues, setFormValues] = useState<RecepcionInput>(() =>
-    assignedContext?.roomId
+    assignedContext?.roomId || assignedContext?.isCheckInExpired5Days
       ? createInitialUpdateRecepcionFormValues(assignedContext)
       : createInitialRecepcionFormValues(initialReservaId)
   )
@@ -208,7 +210,7 @@ export function useRecepcionForm(
       setLoadingDependencies(true)
       setDependencyError(null)
       try {
-        if (assignedContext?.roomId) {
+        if (assignedContext?.roomId || assignedContext?.isCheckInExpired5Days) {
           const stays = await repository.getRecepciones()
           const matched = findMatchedStayForContext(stays, assignedContext)
           if (matched) {
@@ -342,7 +344,9 @@ export function useRecepcionForm(
       const currentValues = formValuesRef.current
       setSubmitError(null)
       setSubmitValidation(null)
-      const isUpdate = Boolean(assignedContext?.roomId)
+      const isUpdate = Boolean(
+        assignedContext?.roomId || assignedContext?.isCheckInExpired5Days
+      )
       const validation = isUpdate
         ? validateRecepcionUpdateInput(currentValues)
         : validateRecepcionInput(currentValues)
@@ -356,13 +360,22 @@ export function useRecepcionForm(
 
       try {
         if (isUpdate && assignedContext) {
-          const updatePayload = buildRecepcionUpdatePayload(currentValues)
-          const targetStayId =
+          const updatePayload = buildRecepcionUpdatePayload(
+            currentValues,
+            assignedContext
+          )
+          const cleanReservaId =
+            assignedContext.reservaId &&
+            !assignedContext.reservaId.startsWith('stay-')
+              ? assignedContext.reservaId
+              : null
+          const targetId =
+            cleanReservaId ||
             resolvedStayIdRef.current ||
             assignedContext.stayId ||
             assignedContext.reservaId
           const updated = await executeBalancedRequest(
-            () => repository.updateRecepcion(targetStayId, updatePayload),
+            () => repository.updateRecepcion(targetId, updatePayload),
             { maxRetries: 0 }
           )
           setSubmitValidation(validateStatusCode(200))
@@ -395,10 +408,13 @@ export function useRecepcionForm(
 
   const handleReset = useCallback(() => {
     try {
-      const fresh = assignedContext?.roomId
-        ? createInitialUpdateRecepcionFormValues(assignedContext)
+      const isUpdate = Boolean(
+        assignedContext?.roomId || assignedContext?.isCheckInExpired5Days
+      )
+      const fresh = isUpdate
+        ? createInitialUpdateRecepcionFormValues(assignedContext!)
         : createInitialRecepcionFormValues(initialReservaId)
-      const nextValues = assignedContext?.roomId
+      const nextValues = isUpdate
         ? fresh
         : {
             ...fresh,
@@ -449,7 +465,11 @@ export function useRecepcionForm(
     reservaDropdownOptions,
     huespedDropdownOptions,
     metodoPagoOptions: METODO_PAGO_OPTIONS,
-    estadoOptions: isAssignedRoomMode ? UPDATE_ESTADO_OPTIONS : ESTADO_OPTIONS,
+    estadoOptions: assignedContext?.isCheckInExpired5Days
+      ? [{ value: 'cancelada', label: 'Cancelada (Límite +5 días)' }]
+      : isAssignedRoomMode
+        ? UPDATE_ESTADO_OPTIONS
+        : ESTADO_OPTIONS,
     submitting,
     submitError,
     submitValidation,

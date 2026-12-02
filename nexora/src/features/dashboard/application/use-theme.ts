@@ -4,11 +4,10 @@
  */
 export {
   useTheme,
-  ThemeProvider,
   getInitialTheme,
   applyThemeToDOM,
   THEME_STORAGE_KEY,
   type Theme,
   type ThemeContextType,
-  type ThemeProviderProps,
-} from '../../../shared/theme/theme-context'
+} from '../../../shared/theme/theme-utils'
+export type { ThemeProviderProps } from '../../../shared/theme/theme-context'

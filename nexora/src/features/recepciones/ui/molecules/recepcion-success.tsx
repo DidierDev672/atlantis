@@ -84,13 +84,19 @@ export const RecepcionSuccess = memo(function RecepcionSuccess({
       </span>
 
       <h3 className="text-ink mt-4 max-w-lg text-xl font-bold sm:text-2xl">
-        ¡Recepción registrada con éxito! Tu huésped ya tiene su habitación lista
+        {recepcion.estado === 'canceled' || recepcion.estado === 'cancelada'
+          ? '¡Reserva cancelada con éxito!'
+          : '¡Recepción registrada con éxito! Tu huésped ya tiene su habitación lista'}
       </h3>
 
       {/* Barra de progreso de 3 segundos */}
       <div className="mt-4 w-full max-w-lg space-y-1.5">
         <div className="text-ink-muted flex items-center justify-between text-xs font-semibold">
-          <span>Completando registro…</span>
+          <span>
+            {recepcion.estado === 'canceled' || recepcion.estado === 'cancelada'
+              ? 'Actualizando reserva…'
+              : 'Completando registro…'}
+          </span>
           <span className="text-emerald-600 tabular-nums dark:text-emerald-400">
             {remainingSeconds} s
           </span>
