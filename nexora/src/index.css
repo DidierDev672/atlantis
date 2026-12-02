@@ -2,14 +2,18 @@
 
 /*
  * Tokens de color: la fuente de verdad está en src/design-tokens/colors.ts.
- * Se exponen aquí a Tailwind para generar utilidades como bg-primary, text-neutral, etc.
+ * Paleta maestra: #0B0F14 · #0B1A5C · #2F5BFF · #D4F53C · #FFFFFF
+ * Se exponen aquí a Tailwind para generar utilidades como bg-primary, bg-accent, text-neutral, etc.
  */
 @theme {
-  --color-primary: #5a311f;
-  --color-secondary: #67543e;
-  --color-neutral: #6d6e76;
-  --color-surface: #d4c7b7;
-  --color-danger: #9c3b31;
+  --color-primary: #2f5bff;
+  --color-secondary: #0b1a5c;
+  --color-accent: #d4f53c;
+  --color-obsidian: #0b0f14;
+  --color-navy: #0b1a5c;
+  --color-neutral: #526077;
+  --color-surface: #e8eeff;
+  --color-danger: #dc2626;
 
   --font-sans: 'Poppins', system-ui, 'Segoe UI', Roboto, sans-serif;
 }
@@ -17,23 +21,31 @@
 /*
  * Modo oscuro por clase y atributo data-theme:
  * Agregar `.dark` o `[data-theme="dark"]` en <html> o <body> activa las utilidades `dark:*`
- * y reasigna las variables CSS semánticas (--nx-canvas, --nx-panel, etc.).
+ * y reasigna las variables CSS semánticas (--nx-canvas, --nx-panel, --color-surface, etc.).
  */
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --nx-canvas: #f6f1e8;
-  --nx-panel: #fffdf8;
-  --nx-line: #e6dccd;
-  --nx-ink: #2c2118;
-  --nx-ink-muted: #7d6f5d;
-  --nx-ink-soft: #b3a68f;
-  --nx-sidebar: #442817;
-  --nx-sidebar-hover: rgba(255, 253, 248, 0.08);
+  --color-primary: #2f5bff;
+  --color-secondary: #0b1a5c;
+  --color-accent: #d4f53c;
+  --color-neutral: #526077;
+  --color-surface: #e8eeff;
+  --color-danger: #dc2626;
+  --color-primary-rgb: 47, 91, 255;
+
+  --nx-canvas: #f4f7fc;
+  --nx-panel: #ffffff;
+  --nx-line: #d8e1f0;
+  --nx-ink: #0b0f14;
+  --nx-ink-muted: #475569;
+  --nx-ink-soft: #64748b;
+  --nx-sidebar: #0b1a5c;
+  --nx-sidebar-hover: rgba(47, 91, 255, 0.24);
   --nx-sidebar-offset: 0px;
-  --nx-cream: #f5ecde;
+  --nx-cream: #ffffff;
 }
 
 .dark,
@@ -41,15 +53,23 @@
 :root[data-theme='dark'],
 body[data-theme='dark'] {
   color-scheme: dark;
-  --nx-canvas: #16110b;
-  --nx-panel: #211a12;
-  --nx-line: #35291c;
-  --nx-ink: #f0e8da;
-  --nx-ink-muted: #a3927a;
-  --nx-ink-soft: #6f624f;
-  --nx-sidebar: #120c07;
-  --nx-sidebar-hover: rgba(245, 236, 222, 0.08);
-  --nx-cream: #f5ecde;
+  --color-primary: #2f5bff;
+  --color-secondary: #4d73ff;
+  --color-accent: #d4f53c;
+  --color-neutral: #94a3b8;
+  --color-surface: #0b1a5c;
+  --color-danger: #f87171;
+  --color-primary-rgb: 47, 91, 255;
+
+  --nx-canvas: #0b0f14;
+  --nx-panel: #101726;
+  --nx-line: #1d2c5e;
+  --nx-ink: #ffffff;
+  --nx-ink-muted: #b0bdd1;
+  --nx-ink-soft: #7e8fa8;
+  --nx-sidebar: #0b0f14;
+  --nx-sidebar-hover: rgba(47, 91, 255, 0.22);
+  --nx-cream: #ffffff;
 }
 
 @theme inline {

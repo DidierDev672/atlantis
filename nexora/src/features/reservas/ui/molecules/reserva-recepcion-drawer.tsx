@@ -3,7 +3,9 @@ import {
   lazy,
   memo,
   useCallback,
+  useEffect,
   useMemo,
+  useRef,
   type ComponentProps,
   type ComponentType,
 } from 'react';
@@ -20,6 +22,11 @@ import {
 } from '../../../recepciones';
 import { invalidateReservasListCache } from '../../infrastructure/api-reserva-list-repository';
 import { invalidateSharedReservasCatalog } from '../../infrastructure/reservas-shared-catalog';
+import {
+  isCheckInExpiredByDays,
+  isReservaCanceled,
+  shouldAutoCancelReservaByCheckIn,
+} from '../../domain/reserva-state-evaluator';
 import type { ReservaViewItem } from '../../domain/reserva-list-types';
 
 type RecepcionCardFormProps = ComponentProps<
@@ -77,6 +84,16 @@ const ReservaRecepcionDrawerBody = memo(function ReservaRecepcionDrawerBody({
   onClose: () => void;
   onSuccessCreated?: (recepcion: Recepcion) => void;
 }) {
+  const isExpiredCheckIn5Days = useMemo(
+    () => isCheckInExpiredByDays(reserva.checkInDate, 5),
+    [reserva.checkInDate]
+  );
+  const alreadyCanceled = useMemo(() => isReservaCanceled(reserva), [reserva]);
+  const shouldAutoCancel = useMemo(
+    () => shouldAutoCancelReservaByCheckIn(reserva, 5),
+    [reserva]
+  );
+
   const assignedContext = useMemo<
     AssignedReservaReceptionContext | undefined
   >(() => {
@@ -84,13 +101,15 @@ const ReservaRecepcionDrawerBody = memo(function ReservaRecepcionDrawerBody({
       reserva.receptionStatus?.hasAssignedRoom ||
         (reserva.roomId && reserva.roomId.trim())
     );
-    if (!hasAssignedRoom) return undefined;
+    if (!hasAssignedRoom && !isExpiredCheckIn5Days) return undefined;
 
     const roomId =
       reserva.receptionStatus?.assignedRoomId || reserva.roomId || '';
     const roomLabel = reserva.roomDisplayName
       ? reserva.roomDisplayName
-      : `Habitación ${roomId}`;
+      : roomId
+        ? `Habitación ${roomId}`
+        : 'Sin habitación asignada';
     const personIds =
       Array.isArray(reserva.personIds) && reserva.personIds.length > 0
         ? reserva.personIds
@@ -108,14 +127,23 @@ const ReservaRecepcionDrawerBody = memo(function ReservaRecepcionDrawerBody({
       reservaId: reserva.id,
       roomId,
       roomLabel,
+      personId: reserva.personId || personIds[0] || '',
       personIds,
       checkInDate: reserva.checkInDate,
       checkOutDate: reserva.checkOutDate,
+      numberOfGuests: reserva.numberOfGuests || personIds.length || 1,
+      totalPrice:
+        typeof reserva.totalPrice === 'number' ? reserva.totalPrice : 0,
       paymentMethod: reserva.paymentMethod,
       securityDeposit: reserva.securityDeposit,
-      remarks: reserva.remarks,
+      remarks: isExpiredCheckIn5Days
+        ? reserva.remarks ||
+          'Cancelada automáticamente: la fecha de entrada superó el límite de 5 días.'
+        : reserva.remarks,
+      initialEstado: isExpiredCheckIn5Days ? 'cancelada' : undefined,
+      isCheckInExpired5Days: isExpiredCheckIn5Days,
     };
-  }, [reserva]);
+  }, [isExpiredCheckIn5Days, reserva]);
 
   const handleStaySaved = useCallback(
     (saved: Recepcion) => {
@@ -157,12 +185,43 @@ const ReservaRecepcionDrawerBody = memo(function ReservaRecepcionDrawerBody({
     toggleManualLocation,
   } = useRecepcionForm(undefined, handleStaySaved, reserva.id, assignedContext);
 
+  const autoCancelDispatchedRef = useRef(false);
+
+  useEffect(() => {
+    if (
+      shouldAutoCancel &&
+      !autoCancelDispatchedRef.current &&
+      !submitting &&
+      !successRecepcion
+    ) {
+      autoCancelDispatchedRef.current = true;
+      void handleSubmit();
+    }
+  }, [handleSubmit, shouldAutoCancel, submitting, successRecepcion]);
+
   const handleRetryDependencies = useCallback(() => {
     void loadDependencies();
   }, [loadDependencies]);
 
   return (
     <div className="space-y-4">
+      {isExpiredCheckIn5Days && !successRecepcion && (
+        <PlanetAlert
+          variant="danger"
+          planet="mars"
+          title={
+            alreadyCanceled
+              ? 'Reserva cancelada'
+              : 'Cancelación automática por límite de fecha'
+          }
+          message={
+            alreadyCanceled
+              ? 'Esta reserva se encuentra cancelada porque superó el límite de 5 días desde la fecha de entrada prevista.'
+              : 'La fecha de entrada superó el límite de 5 días. La reserva se cancela automáticamente.'
+          }
+        />
+      )}
+
       {dependencyError && !successRecepcion && (
         <PlanetAlert
           variant="warning"
@@ -233,6 +292,7 @@ const ReservaRecepcionDrawerBody = memo(function ReservaRecepcionDrawerBody({
               isLocationLocked={isLocationLocked}
               isAssignedRoomMode={isAssignedRoomMode}
               assignedRoomLabel={assignedRoomLabel}
+              isCheckInExpired5Days={isExpiredCheckIn5Days}
               submitting={submitting}
               syncNotice={syncNotice}
               onToggleManualLocation={toggleManualLocation}

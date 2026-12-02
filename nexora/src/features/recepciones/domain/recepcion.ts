@@ -226,19 +226,34 @@ export interface RecepcionPayload {
   created_by: string
 }
 
-export type RecepcionUpdatePayload = Omit<RecepcionPayload, 'created_by'>
+export interface ReserveUpdatePayload {
+  room_id: string
+  person_id: string
+  check_in_date: string
+  check_out_date: string
+  number_of_guests: number
+  state: string
+  total_price: number
+}
+
+export type RecepcionUpdatePayload = ReserveUpdatePayload
 
 export interface AssignedReservaReceptionContext {
   stayId?: string | null
   reservaId: string
   roomId: string
   roomLabel: string
+  personId?: string
   personIds?: string[]
   checkInDate?: string
   checkOutDate?: string
+  numberOfGuests?: number
+  totalPrice?: number
   paymentMethod?: string
   securityDeposit?: number
   remarks?: string
+  initialEstado?: 'finalizada' | 'cancelada'
+  isCheckInExpired5Days?: boolean
 }
 
 export interface Recepcion {
@@ -371,7 +386,7 @@ export function validateRecepcionUpdateInput(
 ): RecepcionValidationErrors {
   const errors: RecepcionValidationErrors = {}
 
-  if (!input.habitacionId || !input.habitacionId.trim()) {
+  if (input.estado !== 'cancelada' && (!input.habitacionId || !input.habitacionId.trim())) {
     errors.habitacionId = 'La reserva no tiene una habitación asignada válida.'
   }
 

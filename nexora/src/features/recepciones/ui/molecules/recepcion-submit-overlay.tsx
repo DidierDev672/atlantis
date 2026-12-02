@@ -59,16 +59,16 @@ export const RecepcionSubmitOverlay = memo(function RecepcionSubmitOverlay({
                     : 'Preparando recepción…'
                   : stage === 'transmitting'
                     ? isUpdateMode
-                      ? 'Actualizando estadía…'
+                      ? 'Actualizando reserva…'
                       : 'Registrando estadía…'
                     : isUpdateMode
-                      ? '¡Estadía actualizada!'
+                      ? '¡Reserva actualizada!'
                       : '¡Recepción confirmada!'}
               </h4>
               <p className="text-ink-muted text-xs leading-relaxed">
                 {isUpdateMode
-                  ? 'Consumiendo endpoint PUT /stay/{id} con balanceo de carga. Tus datos están seguros.'
-                  : 'Consumiendo endpoint POST /stay con balanceo de carga. Tus datos están seguros.'}
+                  ? 'Actualizando la reserva con balanceo de carga. Tus datos están seguros.'
+                  : 'Registrando la estadía con balanceo de carga. Tus datos están seguros.'}
               </p>
             </div>
           </motion.div>

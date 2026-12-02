@@ -10,4 +10,6 @@ export { useRecepcionForm } from './application/use-recepcion-form';
 export type {
   AssignedReservaReceptionContext,
   Recepcion,
+  RecepcionUpdatePayload,
+  ReserveUpdatePayload,
 } from './domain/recepcion';

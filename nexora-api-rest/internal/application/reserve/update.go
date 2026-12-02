@@ -71,7 +71,8 @@ func (uc *UpdateReserveUseCase) Update(ctx context.Context, in UpdateInput) (dom
 		guests = reserve.NumberOfGuests
 	}
 
-	if err := reserve.UpdateDetails(roomID, personID, checkIn, checkOut, guests, state, in.TotalPrice); err != nil {
+	totalPrice := in.TotalPrice
+	if err := reserve.UpdateDetails(roomID, personID, checkIn, checkOut, guests, state, totalPrice); err != nil {
 		return domain.Reserve{}, err
 	}
 

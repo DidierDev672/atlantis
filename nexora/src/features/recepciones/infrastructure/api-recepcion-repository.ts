@@ -202,18 +202,35 @@ export class ApiRecepcionRepository implements RecepcionRepository {
   ): Promise<Recepcion> {
     const cleanId = encodeURIComponent(id)
     try {
-      const response = await executeBalancedRequest(() =>
-        api.put<Record<string, unknown>>(`/stay/${cleanId}`, payload, {
+      let response = await executeBalancedRequest(() =>
+        api.put<Record<string, unknown>>(`/reserve/${cleanId}`, payload, {
           validateStatus: () => true,
         })
       )
 
+      if (response.status === 404) {
+        response = await executeBalancedRequest(() =>
+          api.put<Record<string, unknown>>(`/stay/${cleanId}`, payload, {
+            validateStatus: () => true,
+          })
+        )
+      }
+
       const validation = validateStatusCode(response.status)
       if (validation.isValid) {
-        const updated = await this.buildEnrichedRecepcion(
-          { ...payload, created_by: getCreatedByFromLocalStorage() },
-          id
-        )
+        const enrichedPayload: RecepcionPayload = {
+          room_id: payload.room_id,
+          reservation_id: id,
+          person_ids: payload.person_id ? [payload.person_id] : [],
+          check_in_date: payload.check_in_date,
+          check_out_date: payload.check_out_date,
+          payment_method: 'card',
+          security_deposit: 0,
+          remarks: '',
+          status: payload.state,
+          created_by: getCreatedByFromLocalStorage(),
+        }
+        const updated = await this.buildEnrichedRecepcion(enrichedPayload, id)
         sharedCollectionCache.delete('rooms')
         sharedCollectionCache.delete('reservas')
         this.saveLocally(updated)

@@ -24,7 +24,7 @@ export interface RecepcionRepository {
   createRecepcion(payload: RecepcionPayload): Promise<Recepcion>
 
   /**
-   * Actualiza una recepción/estadía existente en el backend (PUT /stay/{id}).
+   * Actualiza una recepción/reserva existente en el backend (PUT /reserve/{id}).
    */
   updateRecepcion(id: string, payload: RecepcionUpdatePayload): Promise<Recepcion>
 
