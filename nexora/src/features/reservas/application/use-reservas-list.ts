@@ -7,7 +7,12 @@ import {
   type ReservaTimelineStage,
 } from '../domain/reserva-timeline'
 import type { ReservaViewItem, ReservaViewMode } from '../domain/reserva-list-types'
+import {
+  isReservaCanceled,
+  isReservaFinalizada,
+} from '../domain/reserva-state-evaluator'
 import { fetchReservasFromApi } from '../infrastructure/api-reserva-list-repository'
+import { autoFinalizeExpiredReservas } from './auto-finalize-expired-reservas'
 
 const DEFAULT_PAGE_SIZE = 6
 const TIMELINE_REFRESH_MS = 60 * 1000
@@ -79,6 +84,19 @@ export function useReservasList() {
       setFeedback(result.validation.message ? result.validation : null)
       setVisibleCount(pageSize)
       setNowTimestamp(Date.now())
+
+      void autoFinalizeExpiredReservas(result.items).then((finalized) => {
+        if (finalized.length > 0 && mountedRef.current) {
+          const finalizedIds = new Set(finalized.map((f) => f.reservaId))
+          setItems((prev) =>
+            prev.map((item) =>
+              finalizedIds.has(item.id)
+                ? { ...item, state: 'completed', stateLabel: 'Finalizada' }
+                : item
+            )
+          )
+        }
+      })
     },
     [pageSize]
   )
@@ -181,6 +199,12 @@ export function useReservasList() {
             stage === 'proxima_entrega'
           )
         }
+        if (filter === 'completed') {
+          return isReservaFinalizada(item)
+        }
+        if (filter === 'canceled') {
+          return isReservaCanceled(item)
+        }
         if (normalizedState === filter) return true
         if (
           (filter === 'in progress' || filter === 'progress') &&
@@ -214,51 +238,66 @@ export function useReservasList() {
     setFeedback(null)
   }, [])
 
-  const { countsByStatus, notifications, approachingCount, recepcionadasCount } =
-    useMemo(() => {
-      const counts: Record<string, number> = { all: indexedItems.length }
-      const activeNotifications: ReservaTimelineNotification[] = []
-      let approaching = 0
-      let recepcionadas = 0
+  const {
+    countsByStatus,
+    notifications,
+    approachingCount,
+    recepcionadasCount,
+    finalizadasCount,
+    canceladasCount,
+  } = useMemo(() => {
+    const counts: Record<string, number> = { all: indexedItems.length }
+    const activeNotifications: ReservaTimelineNotification[] = []
+    let approaching = 0
+    let recepcionadas = 0
+    let finalizadas = 0
+    let canceladas = 0
 
-      for (const { item, normalizedState } of indexedItems) {
-        counts[normalizedState] = (counts[normalizedState] || 0) + 1
-        if (item.receptionStatus?.isRecepcionadaConHabitacion) {
-          recepcionadas += 1
-        }
-        const timeline = item.timeline
-        if (!timeline) continue
+    for (const { item, normalizedState } of indexedItems) {
+      counts[normalizedState] = (counts[normalizedState] || 0) + 1
+      if (isReservaCanceled(item)) {
+        canceladas += 1
+      } else if (isReservaFinalizada(item)) {
+        finalizadas += 1
+      }
+      if (item.receptionStatus?.isRecepcionadaConHabitacion) {
+        recepcionadas += 1
+      }
+      const timeline = item.timeline
+      if (!timeline) continue
 
-        if (
-          timeline.stage === 'vencida' ||
-          timeline.stage === 'entrega_hoy' ||
-          timeline.stage === 'proxima_entrega'
-        ) {
-          approaching += 1
-        }
-
-        if (timeline.notificationLevel !== 'none') {
-          activeNotifications.push({
-            reservaId: item.id,
-            guestName: item.personDisplayName,
-            roomDisplayName: item.roomDisplayName,
-            stage: timeline.stage,
-            level: timeline.notificationLevel,
-            stageLabel: timeline.stageLabel,
-            remainingLabel: timeline.remainingLabel,
-            summary: timeline.notificationSummary,
-            remainingMs: timeline.remainingMs,
-          })
-        }
+      if (
+        timeline.stage === 'vencida' ||
+        timeline.stage === 'entrega_hoy' ||
+        timeline.stage === 'proxima_entrega'
+      ) {
+        approaching += 1
       }
 
-      return {
-        countsByStatus: counts,
-        notifications: activeNotifications,
-        approachingCount: approaching,
-        recepcionadasCount: recepcionadas,
+      if (timeline.notificationLevel !== 'none') {
+        activeNotifications.push({
+          reservaId: item.id,
+          guestName: item.personDisplayName,
+          roomDisplayName: item.roomDisplayName,
+          stage: timeline.stage,
+          level: timeline.notificationLevel,
+          stageLabel: timeline.stageLabel,
+          remainingLabel: timeline.remainingLabel,
+          summary: timeline.notificationSummary,
+          remainingMs: timeline.remainingMs,
+        })
       }
-    }, [indexedItems])
+    }
+
+    return {
+      countsByStatus: counts,
+      notifications: activeNotifications,
+      approachingCount: approaching,
+      recepcionadasCount: recepcionadas,
+      finalizadasCount: finalizadas,
+      canceladasCount: canceladas,
+    }
+  }, [indexedItems])
 
   return {
     viewMode,

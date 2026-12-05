@@ -30,3 +30,25 @@ export {
   type ReservaStateIdentificationResult,
   type ReservaStateInput,
 } from './domain/reserva-state-evaluator';
+export {
+  AUTO_FINALIZE_DAYS_LIMIT,
+  buildAutoFinalizedGuestMessage,
+  buildAutoFinalizedStaffNotificationMessage,
+  extractRoomShortNumber,
+  filterReservasParaAutoFinalizar,
+  formatReservaShortNumber,
+  prepareAutoFinalizedReserva,
+  shouldAutoFinalizeReserva,
+  type AutoFinalizableReservaInput,
+  type AutoFinalizationContactConfig,
+  type AutoFinalizedReservaSummary,
+  type AutoFinalizeReservePayload,
+  type DepositResolutionPolicy,
+} from './domain/reserva-auto-finalization';
+export {
+  autoFinalizeExpiredReservas,
+  dismissAutoFinalizedRecord,
+  getUndismissedAutoFinalizedRecords,
+  type AutoFinalizeBatchOptions,
+  type StoredAutoFinalizedRecord,
+} from './application/auto-finalize-expired-reservas';

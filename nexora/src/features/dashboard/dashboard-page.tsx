@@ -1,6 +1,7 @@
 import {
   Suspense,
   lazy,
+  memo,
   useCallback,
   useEffect,
   useState,
@@ -12,7 +13,6 @@ import { PAGE_META, BACK_TO_CONFIG_PAGES, type NavId } from './ui/navigation';
 import { Sidebar } from './ui/organisms/sidebar';
 import { Header } from './ui/organisms/header';
 import { useDeviceResourceProfile } from '../../shared/lib/use-device-resource-profile';
-import { useRoleRouter } from '../../features/roles/application/use-role-router';
 import {
   canAccessGestionOperativaPage,
   canAccessRoute,
@@ -21,6 +21,7 @@ import {
 } from '../../shared/auth-storage';
 import { subscribeToAuthPermissionChanges } from '../../features/personas/domain/personas-permissions';
 import { Loading } from '../../shared/loading';
+import { WelcomePlanetBanner } from '../../shared/ui/WelcomePlanetBanner';
 import { HomeOverview } from './ui/organisms/home-overview';
 import { PaletteView } from './ui/organisms/palette-view';
 import { SedesView } from './ui/organisms/sedes-view';
@@ -62,12 +63,11 @@ export interface DashboardPageProps {
   initialNavId?: NavId;
 }
 
-export function DashboardPage({
+export const DashboardPage = memo(function DashboardPage({
   onLogout,
   initialNavId,
 }: DashboardPageProps = {}) {
   const { policy } = useDeviceResourceProfile();
-  const { decision } = useRoleRouter();
   const canAccessGestion = useSyncExternalStore(
     subscribeToAuthPermissionChanges,
     canAccessGestionOperativaPage,
@@ -115,9 +115,9 @@ export function DashboardPage({
   }, []);
 
   // Si el usuario navegó explícitamente y tiene permiso sobre la ruta, se respeta su selección;
-  // de lo contrario, se usa initialNavId o la redirección automática del switch por rol (ej. 'habitacion')
+  // de lo contrario, se inicia directamente en 'home' para todos los roles autenticados
   const rawActiveId: NavId =
-    userNavId ?? initialNavId ?? (decision.isReception ? 'habitacion' : getDefaultRouteForCurrentUser());
+    userNavId ?? initialNavId ?? getDefaultRouteForCurrentUser();
   const activeId: NavId =
     rawActiveId === 'gestion' && !canAccessGestion
       ? getDefaultRouteForCurrentUser()
@@ -181,6 +181,7 @@ export function DashboardPage({
             key={hqRevision}
             className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8"
           >
+            <WelcomePlanetBanner />
           {activeId === 'home' ? (
             <HomeOverview onNavigate={navigate} />
           ) : activeId === 'perfil' ? (
@@ -231,4 +232,4 @@ export function DashboardPage({
       </div>
     </MotionConfig>
   );
-}
+});

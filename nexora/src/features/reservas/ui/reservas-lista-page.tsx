@@ -3,6 +3,7 @@ import {
   lazy,
   memo,
   useCallback,
+  useEffect,
   useState,
   type ComponentProps,
   type ComponentType,
@@ -15,6 +16,8 @@ import { ReservasListContainer } from './organisms/reservas-list-container';
 import { Loading, useDelayVisibility } from '../../../shared/loading';
 import { useDeviceResourceProfile } from '../../../shared/lib/use-device-resource-profile';
 import { useNotificationsFeedStore } from '../../../shared/lib/notifications-feed-store';
+import { PlanetAlert } from '../../../shared/alert/organisms/PlanetAlert';
+import { isReservaCanceled } from '../domain/reserva-state-evaluator';
 import type { ReservaViewItem } from '../domain/reserva-list-types';
 import { invalidateReservasListCache } from '../infrastructure/api-reserva-list-repository';
 
@@ -90,6 +93,8 @@ export const ReservasListaPage = memo(function ReservasListaPage({
   );
   const [selectedRecepcionReserva, setSelectedRecepcionReserva] =
     useState<ReservaViewItem | null>(null);
+  const [canceledAlertReserva, setCanceledAlertReserva] =
+    useState<ReservaViewItem | null>(null);
   const {
     viewMode,
     setViewMode,
@@ -144,8 +149,28 @@ export const ReservasListaPage = memo(function ReservasListaPage({
   }, []);
 
   const handleOpenRecepcionDrawer = useCallback((reserva: ReservaViewItem) => {
+    if (isReservaCanceled(reserva)) {
+      setSelectedRecepcionReserva(null);
+      setCanceledAlertReserva(reserva);
+      return;
+    }
+    setCanceledAlertReserva(null);
     setSelectedRecepcionReserva(reserva);
   }, []);
+
+  const handleDismissCanceledAlert = useCallback(() => {
+    setCanceledAlertReserva(null);
+  }, []);
+
+  useEffect(() => {
+    if (!canceledAlertReserva) return;
+    const timer = window.setTimeout(() => {
+      setCanceledAlertReserva(null);
+    }, 3000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [canceledAlertReserva]);
 
   const handleCloseRecepcionDrawer = useCallback(() => {
     setSelectedRecepcionReserva(null);
@@ -161,6 +186,19 @@ export const ReservasListaPage = memo(function ReservasListaPage({
 
   return (
     <div className="space-y-6">
+      {/* Aviso temporal (3 s) al intentar abrir recepción de una reserva cancelada */}
+      {canceledAlertReserva && (
+        <PlanetAlert
+          key={canceledAlertReserva.id}
+          variant="warning"
+          planet="jupiter"
+          title="Reserva cancelada"
+          message={`La reserva (${canceledAlertReserva.personDisplayName}) ya está cancelada y no puede abrir recepción.`}
+          dismissible
+          onClose={handleDismissCanceledAlert}
+        />
+      )}
+
       {/* Banner de feedback si hay avisos o respuestas del servidor */}
       <AnimatePresence>
         {feedback && feedback.message && (

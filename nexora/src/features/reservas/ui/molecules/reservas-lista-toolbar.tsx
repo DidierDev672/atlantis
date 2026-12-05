@@ -21,6 +21,8 @@ interface ReservasListaToolbarProps {
   filteredCount: number
   approachingCount?: number
   recepcionadasCount?: number
+  finalizadasCount?: number
+  canceladasCount?: number
   enableAnimations?: boolean
 }
 
@@ -49,6 +51,8 @@ export const ReservasListaToolbar = memo(function ReservasListaToolbar({
   filteredCount,
   approachingCount = 0,
   recepcionadasCount = 0,
+  finalizadasCount = 0,
+  canceladasCount = 0,
   enableAnimations = true,
 }: ReservasListaToolbarProps) {
   return (
@@ -149,6 +153,28 @@ export const ReservasListaToolbar = memo(function ReservasListaToolbar({
                   }`}
                 >
                   {recepcionadasCount}
+                </span>
+              )}
+              {opt.id === 'completed' && finalizadasCount > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  {finalizadasCount}
+                </span>
+              )}
+              {opt.id === 'canceled' && canceladasCount > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-red-500/15 text-red-700 dark:text-red-300'
+                  }`}
+                >
+                  {canceladasCount}
                 </span>
               )}
             </button>

@@ -133,7 +133,13 @@ export const NotificationsMenu = memo(function NotificationsMenu({
                       description={item.description}
                       timeLabel={item.timeLabel}
                       read={item.read}
-                      actionLabel={item.navId ? 'Revisar' : undefined}
+                      actionLabel={
+                        item.navId
+                          ? item.id.startsWith('reserva-auto-finalized-')
+                            ? 'Revisar caso'
+                            : 'Revisar'
+                          : undefined
+                      }
                       onAction={() => {
                         markAsRead(item.id);
                         if (item.entityId) {

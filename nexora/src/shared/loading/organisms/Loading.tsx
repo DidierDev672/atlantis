@@ -80,7 +80,7 @@ export function Loading({
                 <img
                   src={hotelLogo || DEFAULT_HOTEL_LOGO}
                   alt={hotelName || 'Logo del proyecto'}
-                  className={hotelLogo ? 'size-full object-cover' : 'size-full object-contain p-0.5'}
+                  className={hotelLogo ? 'size-full object-cover' : 'size-full object-contain'}
                 />
               </span>
               <div className="text-left">

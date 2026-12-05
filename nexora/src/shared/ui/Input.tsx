@@ -1,16 +1,33 @@
 import {
+  memo,
+  useCallback,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
+  type ChangeEvent,
   type InputHTMLAttributes,
+  type KeyboardEvent,
   type ReactNode,
 } from 'react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import { fadeIn } from '../../design-tokens/motion';
 import { cn } from '../lib/cn';
+import {
+  applyNumericBackspaceBeforeSeparator,
+  findCursorPositionForDigitCount,
+  formatNumericWithSeparator,
+  processNumericInput,
+  type NumericSeparatorOption,
+  type ProcessedNumericInput,
+} from '../lib/numeric-format';
 import { faEye, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 
-export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+export interface InputProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
+  /** Tipo del campo. Soporta `numeric` para formatear separadores cada 3 dígitos en tiempo real. */
+  type?: InputHTMLAttributes<HTMLInputElement>['type'] | 'numeric';
   /** Etiqueta superior del campo. Si se omite, el input queda sin label. */
   label?: string;
   /** Mensaje de error de validación, mostrado en rojo. */
@@ -30,6 +47,12 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   inputClassName?: string;
   /** Habilita/deshabilita el botón de alternar mostrar u ocultar contraseña cuando type="password". Por defecto true. */
   showPasswordToggle?: boolean;
+  /** Separador cada 3 dígitos cuando `type="numeric"`. Por defecto `.` (ej. 3.000, 30.000, 450.000). */
+  thousandSeparator?: NumericSeparatorOption;
+  /** Permite decimales cuando `type="numeric"`. Por defecto `false`. */
+  allowDecimals?: boolean;
+  /** Callback opcional con el valor limpio (solo dígitos) y su equivalente numérico al usar `type="numeric"`. */
+  onValueChange?: (rawValue: string, numericValue: number | null) => void;
 }
 
 /** Variantes de Framer Motion para el anillo de foco animado y suave */
@@ -56,7 +79,7 @@ const focusRingVariants: Variants = {
   },
 };
 
-export function Input({
+export const Input = memo(function Input({
   label,
   error,
   hint,
@@ -71,21 +94,121 @@ export function Input({
   id,
   onFocus,
   onBlur,
+  onChange,
+  onKeyDown,
+  value,
+  defaultValue,
+  inputMode,
   type = 'text',
   showPasswordToggle = true,
+  thousandSeparator = '.',
+  allowDecimals = false,
+  onValueChange,
   ...props
 }: InputProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  const isNumeric = type === 'numeric';
+  const isControlled = value !== undefined;
+  const [uncontrolledNumeric, setUncontrolledNumeric] = useState(() =>
+    isNumeric
+      ? formatNumericWithSeparator(defaultValue, {
+          thousandSeparator,
+          allowDecimals,
+        })
+      : ''
+  );
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const pendingDigitCursorRef = useRef<number | null>(null);
+
   const isInputDisabled = isDisabled ?? disabled;
   const autoId = useId();
   const fieldId = id ?? autoId;
   const errorId = `${fieldId}-error`;
   const hasIcon = icon != null;
 
-  // Logica de password
+  // Lógica de password y numeric
   const isPassword = type === 'password';
-  const resolvedType = isPassword && showPassword ? 'text' : type;
+  const resolvedType = isNumeric
+    ? 'text'
+    : isPassword && showPassword
+      ? 'text'
+      : type;
+  const resolvedInputMode = isNumeric
+    ? inputMode ?? (allowDecimals ? 'decimal' : 'numeric')
+    : inputMode;
+
+  const formattedControlledNumeric = isNumeric && isControlled
+    ? formatNumericWithSeparator(value, { thousandSeparator, allowDecimals })
+    : undefined;
+
+  const displayedValue = isNumeric
+    ? isControlled
+      ? formattedControlledNumeric
+      : uncontrolledNumeric
+    : value;
+
+  useLayoutEffect(() => {
+    if (!isNumeric || pendingDigitCursorRef.current === null) return;
+    const el = inputRef.current;
+    const targetDigits = pendingDigitCursorRef.current;
+    pendingDigitCursorRef.current = null;
+    if (!el || document.activeElement !== el) return;
+    const nextPos = findCursorPositionForDigitCount(el.value, targetDigits);
+    el.setSelectionRange(nextPos, nextPos);
+  }, [displayedValue, isNumeric]);
+
+  const commitNumericResult = useCallback(
+    (el: HTMLInputElement, result: ProcessedNumericInput) => {
+      pendingDigitCursorRef.current = result.digitsBeforeCursor;
+      el.value = result.formatted;
+
+      if (!isControlled) {
+        setUncontrolledNumeric(result.formatted);
+      }
+
+      onValueChange?.(result.cleanRaw, result.parsedNum);
+    },
+    [isControlled, onValueChange]
+  );
+
+  const handleNumericKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => {
+      if (isNumeric && e.key === 'Backspace') {
+        const result = applyNumericBackspaceBeforeSeparator(
+          e.currentTarget.value,
+          e.currentTarget.selectionStart,
+          e.currentTarget.selectionEnd,
+          { thousandSeparator, allowDecimals }
+        );
+        if (result) {
+          e.preventDefault();
+          commitNumericResult(e.currentTarget, result);
+          return;
+        }
+      }
+      onKeyDown?.(e);
+    },
+    [allowDecimals, commitNumericResult, isNumeric, onKeyDown, thousandSeparator]
+  );
+
+  const handleInputChange = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => {
+      if (!isNumeric) {
+        onChange?.(e);
+        return;
+      }
+
+      const result = processNumericInput(
+        e.target.value,
+        e.target.selectionStart,
+        { thousandSeparator, allowDecimals }
+      );
+      commitNumericResult(e.target, result);
+      onChange?.(e);
+    },
+    [allowDecimals, commitNumericResult, isNumeric, onChange, thousandSeparator]
+  );
 
   // El toggle aparece si es password, showPasswordToggle está activo y el consumidor no pasó su propio `action`
   const passwordToggle =
@@ -141,8 +264,14 @@ export function Input({
         )}
 
         <input
+          ref={inputRef}
           id={fieldId}
           type={resolvedType}
+          inputMode={resolvedInputMode}
+          value={displayedValue}
+          defaultValue={isNumeric ? undefined : defaultValue}
+          onChange={handleInputChange}
+          onKeyDown={handleNumericKeyDown}
           disabled={isInputDisabled}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
@@ -216,4 +345,4 @@ export function Input({
       )}
     </div>
   );
-}
+});
