@@ -29,6 +29,7 @@ export const MODULO_A_CATEGORIA: Record<NavId, ModuloCategoria> = {
   reservas: 'operacion',
   habitacion: 'operacion',
   servicios: 'operacion',
+  inventario: 'operacion',
 
   // 2. Configuración hotelera
   sedes: 'configuracion_hotelera',
@@ -67,7 +68,7 @@ export const GRUPOS_CONFIGURACION: readonly GrupoModulosConfiguracion[] = [
     descripcion: 'Recepción, reservas, inventario de habitaciones y servicio a la habitación.',
     badge: 'Front Desk & Huéspedes',
     iconName: 'ConciergeBellIcon',
-    modulosIds: ['recepcion', 'salidas', 'reservas', 'habitacion', 'servicios'],
+    modulosIds: ['recepcion', 'salidas', 'reservas', 'habitacion', 'servicios', 'inventario'],
   },
   {
     categoria: 'configuracion_hotelera',

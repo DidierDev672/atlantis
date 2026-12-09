@@ -119,6 +119,12 @@ func (a Actor) IsHousekeeping() bool {
 	return norm == RoleHousekeeping || norm == "camareria" || norm == "limpieza"
 }
 
+// IsWarehouse reports whether the actor has a warehouse/inventory operator role.
+func (a Actor) IsWarehouse() bool {
+	norm := normalizeRoleName(a.RoleName)
+	return norm == "warehouse" || norm == "almacen" || norm == "bodega" || norm == "almacenista" || norm == "inventario"
+}
+
 // HasFullAccess reports whether the actor has unrestricted access to all application routes and endpoints.
 func (a Actor) HasFullAccess() bool {
 	return a.IsSuperAdmin() || a.IsAdmin()
@@ -135,6 +141,7 @@ func (a Actor) AllowedNavRoutes() []string {
 			"reservas",
 			"personas",
 			"servicios",
+			"inventario",
 			"sedes",
 			"cama",
 			"tarifas",
@@ -154,8 +161,12 @@ func (a Actor) AllowedNavRoutes() []string {
 			"reservas",
 			"personas",
 			"servicios",
+			"inventario",
 			"perfil",
 		}
+	}
+	if a.IsWarehouse() {
+		return []string{"inventario", "perfil"}
 	}
 	return []string{"home", "perfil"}
 }
@@ -195,6 +206,17 @@ func (a Actor) AllowedPermissions() []string {
 			"services.dispatch",
 			"menu.read",
 			"rates.read",
+			"inventory:read",
+		}
+	}
+	if a.IsWarehouse() {
+		return []string{
+			"inventory:read",
+			"inventory:receive",
+			"inventory:issue",
+			"inventory:transfer",
+			"inventory:adjust",
+			"inventory:count",
 		}
 	}
 	return []string{"profile.read"}
@@ -265,6 +287,15 @@ func (a Actor) CanAccessEndpoint(method, path string) bool {
 				"/sub-headquarters",
 				"/palette",
 				"/roles",
+				"/api/v1/items",
+				"/api/v1/item-categories",
+				"/api/v1/units",
+				"/api/v1/suppliers",
+				"/api/v1/storage-locations",
+				"/api/v1/stock",
+				"/api/v1/stock-movements",
+				"/api/v1/inventory",
+				"/api/v1/reports",
 			}
 			for _, prefix := range readOnlyPrefixes {
 				if cleanPath == prefix || strings.HasPrefix(cleanPath, prefix+"/") {
@@ -280,8 +311,36 @@ func (a Actor) CanAccessEndpoint(method, path string) bool {
 		if cleanPath == "/api/v1/operational-processes" || strings.HasPrefix(cleanPath, "/api/v1/operational-processes/") {
 			return true
 		}
-		if method == "GET" && (cleanPath == "/room" || strings.HasPrefix(cleanPath, "/room/")) {
+		if cleanPath == "/api/v1/inventory/issues" && method == "POST" {
 			return true
+		}
+		if method == "GET" && (cleanPath == "/room" || strings.HasPrefix(cleanPath, "/room/") ||
+			cleanPath == "/api/v1/stock" || strings.HasPrefix(cleanPath, "/api/v1/items") ||
+			strings.HasPrefix(cleanPath, "/api/v1/storage-locations")) {
+			return true
+		}
+	}
+
+	if a.IsWarehouse() {
+		// Approve and void require supervisor/admin privileges
+		if strings.HasSuffix(cleanPath, "/approve") || strings.HasSuffix(cleanPath, "/void") {
+			return false
+		}
+		warehousePrefixes := []string{
+			"/api/v1/items",
+			"/api/v1/item-categories",
+			"/api/v1/units",
+			"/api/v1/suppliers",
+			"/api/v1/storage-locations",
+			"/api/v1/stock",
+			"/api/v1/stock-movements",
+			"/api/v1/inventory",
+			"/api/v1/reports",
+		}
+		for _, prefix := range warehousePrefixes {
+			if cleanPath == prefix || strings.HasPrefix(cleanPath, prefix+"/") {
+				return true
+			}
 		}
 	}
 

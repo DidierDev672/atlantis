@@ -58,6 +58,11 @@ const LazyGestionOperativaPage = lazy<ComponentType<Record<string, never>>>(asyn
   }
 });
 
+const LazyInventarioPage = lazy<ComponentType<Record<string, never>>>(async () => {
+  const mod = await import('../../features/inventario/ui/inventario-page');
+  return { default: mod.InventarioPage };
+});
+
 export interface DashboardPageProps {
   onLogout?: () => void;
   initialNavId?: NavId;
@@ -212,6 +217,10 @@ export const DashboardPage = memo(function DashboardPage({
             <PaletteView />
           ) : activeId === 'servicios' ? (
             <ServicioHabitacionesPage />
+          ) : activeId === 'inventario' ? (
+            <Suspense fallback={<Loading variant="block" label="Cargando inventario…" />}>
+              <LazyInventarioPage />
+            </Suspense>
           ) : activeId === 'gestion' && canAccessGestion ? (
             <Suspense fallback={<Loading variant="block" label="Cargando gestión operativa…" />}>
               <LazyGestionOperativaPage />

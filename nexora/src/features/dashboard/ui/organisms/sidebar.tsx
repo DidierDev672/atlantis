@@ -1,7 +1,7 @@
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faDoorOpen, faListCheck, faThumbTack } from '@fortawesome/free-solid-svg-icons'
+import { faBoxesStacked, faDoorOpen, faListCheck, faThumbTack } from '@fortawesome/free-solid-svg-icons'
 import type { NavId } from '../navigation'
 import {
   BedIcon,
@@ -45,6 +45,7 @@ const NAV_ICONS: Record<NavId, ReactNode> = {
   configuracion: <SettingsIcon className="size-[18px]" />,
   perfil: <UserIcon className="size-[18px]" />,
   servicios: <UtensilsIcon className="size-[18px]" />,
+  inventario: <FontAwesomeIcon icon={faBoxesStacked} className="size-[18px]" aria-hidden="true" />,
   gestion: <FontAwesomeIcon icon={faListCheck} className="size-[18px]" aria-hidden="true" />,
 }
 
@@ -65,6 +66,7 @@ const OPERACION_NAV_ITEMS: readonly OperacionNavItem[] = [
   { id: 'personas', label: 'Registros' },
   { id: 'reservas', label: 'Reservas' },
   { id: 'servicios', label: 'Servicios de habitaciones' },
+  { id: 'inventario', label: 'Inventario' },
 ] as const
 
 interface SidebarBodyProps {

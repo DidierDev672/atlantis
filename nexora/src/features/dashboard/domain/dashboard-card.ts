@@ -80,6 +80,19 @@ export const DASHBOARD_CARDS: readonly DashboardCardDefinition[] = [
     highlightMetric: 'Órdenes y delivery',
   },
   {
+    id: 'inventario',
+    title: 'Inventario físico',
+    subtitle: 'Ingresos, egresos y kardex',
+    description:
+      'Control de existencias por bodega, transferencias entre ubicaciones, conteos físicos y alertas de stock.',
+    badgeText: 'Bodega & Kardex',
+    badgeVariant: 'success',
+    iconName: 'CubeIcon',
+    accentColor:
+      'from-emerald-500/10 to-cyan-500/10 text-emerald-700 dark:text-emerald-300',
+    highlightMetric: 'Saldo en tiempo real',
+  },
+  {
     id: 'gestion',
     title: 'Gestión operativa',
     subtitle: 'Procesos, roles y personal',

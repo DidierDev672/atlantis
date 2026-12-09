@@ -16,6 +16,7 @@ import (
 	"nexora-api-rest/internal/infrastructure/config"
 	"nexora-api-rest/internal/infrastructure/persistence/postgres"
 	"nexora-api-rest/internal/guestattendant"
+	"nexora-api-rest/internal/inventory"
 	"nexora-api-rest/internal/itemmenu"
 	"nexora-api-rest/internal/menucategory"
 	"nexora-api-rest/internal/operations/registerprocess"
@@ -137,6 +138,7 @@ func Run() error {
 	guestAttendantRepo := guestattendant.NewPostgresRepository(conn)
 	stayCheckoutRepo := staycheckout.NewPostgresRepository(conn)
 	operationalProcessesModule := registerprocess.NewModule(conn, slog.Default())
+	inventoryModule := inventory.NewModule(conn, slog.Default())
 
 	router := api.NewRouter(
 		roleRepo,
@@ -169,6 +171,7 @@ func Run() error {
 		userLimitRepo,
 		jwtSecret,
 		operationalProcessesModule,
+		inventoryModule,
 		stayCheckoutRepo,
 	)
 
