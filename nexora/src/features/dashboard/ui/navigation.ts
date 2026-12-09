@@ -15,6 +15,7 @@ export type NavId =
   | 'configuracion'
   | 'perfil'
   | 'servicios'
+  | 'inventario'
   | 'gestion';
 
 export interface NavItem {
@@ -132,6 +133,12 @@ export const PAGE_META: Record<NavId, PageMeta> = {
       'Registra y gestiona pedidos gastronómicos y comodidades con entrega directa a cada habitación.',
     soonMessage: '',
   },
+  inventario: {
+    title: 'Inventario físico',
+    subtitle:
+      'Controla ingresos, egresos, transferencias entre bodegas, conteos físicos, kardex y alertas de reposición.',
+    soonMessage: '',
+  },
   gestion: {
     title: 'Gestión Operativa y Talento',
     subtitle:
@@ -169,5 +176,6 @@ export const BACK_TO_CONFIG_PAGES: readonly NavId[] = [
   'recursos',
   'paletas',
   'servicios',
+  'inventario',
   'gestion',
 ] as const;

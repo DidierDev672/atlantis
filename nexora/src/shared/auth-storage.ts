@@ -689,6 +689,7 @@ export const ALL_ADMIN_ROUTES: readonly string[] = [
   'reservas',
   'personas',
   'servicios',
+  'inventario',
   'gestion',
   'sedes',
   'cama',
@@ -709,6 +710,7 @@ export const RECEPTION_ALLOWED_ROUTES: readonly string[] = [
   'reservas',
   'personas',
   'servicios',
+  'inventario',
   'gestion',
   'perfil',
 ] as const
