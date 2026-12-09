@@ -1,6 +1,7 @@
 import { memo, useDeferredValue, useMemo, useState } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
+  faEye,
   faMagnifyingGlass,
   faTrashCan,
   faXmark,
@@ -30,6 +31,7 @@ export interface ProcesosRecientesPanelProps {
   onUpdateStatus: (id: string, estado: EstadoProceso) => void
   onDeleteProceso: (id: string) => void
   onOpenCreate: (tipo?: TipoProceso) => void
+  onSelectProceso?: (proceso: ProcesoOperativo) => void
 }
 
 export const ProcesosRecientesPanel = memo(function ProcesosRecientesPanel({
@@ -37,6 +39,7 @@ export const ProcesosRecientesPanel = memo(function ProcesosRecientesPanel({
   onUpdateStatus,
   onDeleteProceso,
   onOpenCreate,
+  onSelectProceso,
 }: ProcesosRecientesPanelProps) {
   const [tipoFilter, setTipoFilter] = useState<'todos' | TipoProceso>('todos')
   const [searchQuery, setSearchQuery] = useState('')
@@ -302,6 +305,19 @@ export const ProcesosRecientesPanel = memo(function ProcesosRecientesPanel({
                         </button>
                       )
                     })}
+                    <button
+                      type="button"
+                      onClick={() => onSelectProceso?.(item)}
+                      aria-label={`Ver detalle del proceso ${item.titulo}`}
+                      title="Ver detalle del proceso"
+                      className="border-line text-ink-muted hover:border-primary/40 hover:bg-primary/10 hover:text-primary grid size-9 cursor-pointer place-items-center rounded-lg border transition"
+                    >
+                      <FontAwesomeIcon
+                        icon={faEye}
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                    </button>
                     <button
                       type="button"
                       onClick={() => onDeleteProceso(item.id)}

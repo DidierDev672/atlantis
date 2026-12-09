@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"nexora-api-rest/internal/guestattendant"
 	"nexora-api-rest/internal/itemmenu"
 	"nexora-api-rest/internal/menucategory"
+	"nexora-api-rest/internal/operations/registerprocess"
 	"nexora-api-rest/internal/rolelimit"
 	"nexora-api-rest/internal/serviceassignment"
 	"nexora-api-rest/internal/servicerequest"
@@ -134,6 +136,7 @@ func Run() error {
 	serviceAssignmentRepo := serviceassignment.NewPostgresRepository(conn)
 	guestAttendantRepo := guestattendant.NewPostgresRepository(conn)
 	stayCheckoutRepo := staycheckout.NewPostgresRepository(conn)
+	operationalProcessesModule := registerprocess.NewModule(conn, slog.Default())
 
 	router := api.NewRouter(
 		roleRepo,
@@ -165,6 +168,7 @@ func Run() error {
 		roleLimitRepo,
 		userLimitRepo,
 		jwtSecret,
+		operationalProcessesModule,
 		stayCheckoutRepo,
 	)
 

@@ -58,11 +58,17 @@ import (
 	"nexora-api-rest/usecase"
 )
 
+// RouteRegistrar mounts vertical slice endpoints onto a standard library ServeMux.
+type RouteRegistrar interface {
+	RegisterRoutes(mux *http.ServeMux)
+}
+
 // NewRouter wires the whole onion and exposes the /roles, /palette,
 // /headquarters, /sub-headquarters, /users, /permission-assignment, /login,
 // /room-types, /rooms, /building, /reserve, /stays, /rates, /room_tariffs,
-// /menu-category, /item-menu, /service-request, /service-assignments and /guest-attendant vertical slices.
-func NewRouter(roleRepo domain.RoleRepository, headquarterRepo domain.HeadquarterRepository, subHeadquarterRepo domain.SubHeadquarterRepository, paletteRepo domain.PaletteRepository, userRepo domain.UserRepository, permissionAssignmentRepo domain.PermissionAssignmentRepository, roomTypeRepo domain.RoomTypeRepository, roomRepo domain.RoomRepository, buildingRepo domain.BuildingRepository, bedTypeRepo domain.BedTypeRepository, bedRepo domain.BedRepository, personRepo domain.PersonRepository, reserveRepo domain.ReserveRepository, stayRepo domain.StayRepository, rateRepo domain.RateRepository, roomTariffRepo domain.RoomTariffRepository, auditRepo domain.AuditRepository, moduleRepo externaldomain.ModuleRepository, resourceRepo externaldomain.ResourceRepository, permissionResourceRepo externaldomain.PermissionResourceRepository, menuCategoryRepo menucategory.Repository, itemMenuRepo itemmenu.Repository, serviceRequestRepo servicerequest.Repository, serviceAssignmentRepo serviceassignment.Repository, guestAttendantRepo guestattendant.Repository, rolePermissionRepo externaldomain.RolePermissionRepository, roleLimitRepo rolelimit.Repository, userLimitRepo userlimit.Repository, jwtSecret string, stayCheckoutRepos ...staycheckout.Repository) http.Handler {
+// /menu-category, /item-menu, /service-request, /service-assignments,
+// /guest-attendant and /api/v1/operational-processes vertical slices.
+func NewRouter(roleRepo domain.RoleRepository, headquarterRepo domain.HeadquarterRepository, subHeadquarterRepo domain.SubHeadquarterRepository, paletteRepo domain.PaletteRepository, userRepo domain.UserRepository, permissionAssignmentRepo domain.PermissionAssignmentRepository, roomTypeRepo domain.RoomTypeRepository, roomRepo domain.RoomRepository, buildingRepo domain.BuildingRepository, bedTypeRepo domain.BedTypeRepository, bedRepo domain.BedRepository, personRepo domain.PersonRepository, reserveRepo domain.ReserveRepository, stayRepo domain.StayRepository, rateRepo domain.RateRepository, roomTariffRepo domain.RoomTariffRepository, auditRepo domain.AuditRepository, moduleRepo externaldomain.ModuleRepository, resourceRepo externaldomain.ResourceRepository, permissionResourceRepo externaldomain.PermissionResourceRepository, menuCategoryRepo menucategory.Repository, itemMenuRepo itemmenu.Repository, serviceRequestRepo servicerequest.Repository, serviceAssignmentRepo serviceassignment.Repository, guestAttendantRepo guestattendant.Repository, rolePermissionRepo externaldomain.RolePermissionRepository, roleLimitRepo rolelimit.Repository, userLimitRepo userlimit.Repository, jwtSecret string, operationalProcesses RouteRegistrar, stayCheckoutRepos ...staycheckout.Repository) http.Handler {
 	roleHandler := &rolehttp.Handler{
 		Creator: roleapp.NewCreateRoleUseCase(roleRepo, ids.RandomID{}),
 		Lister:  roleapp.NewListRolesUseCase(roleRepo),
@@ -435,6 +441,9 @@ func NewRouter(roleRepo domain.RoleRepository, headquarterRepo domain.Headquarte
 	guestAttendantHTTP.Register(mux)
 	if stayCheckoutHTTP != nil {
 		stayCheckoutHTTP.Register(mux)
+	}
+	if operationalProcesses != nil {
+		operationalProcesses.RegisterRoutes(mux)
 	}
 
 	return corsMiddleware(rateLimitMiddleware(authContextMiddleware(tokenGen, userRepo, roleRepo, mux)))

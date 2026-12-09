@@ -6,8 +6,11 @@ export interface ImagenPreviewMiniaturaProps {
   imagePreview: string;
   imageFile: File | null;
   formattedSize: string;
-  onCambiar: () => void;
-  onQuitar: () => void;
+  imageName?: string;
+  subtitle?: string;
+  onCambiar?: () => void;
+  onQuitar?: () => void;
+  onImageError?: () => void;
 }
 
 /**
@@ -18,9 +21,16 @@ export const ImagenPreviewMiniatura = memo(function ImagenPreviewMiniatura({
   imagePreview,
   imageFile,
   formattedSize,
+  imageName,
+  subtitle,
   onCambiar,
   onQuitar,
+  onImageError,
 }: ImagenPreviewMiniaturaProps) {
+  const resolvedName = imageName || imageFile?.name || 'imagen_servicio.jpg';
+  const resolvedSubtitle =
+    subtitle ||
+    `Capturada desde tu dispositivo (${imageFile?.type || 'image/jpeg'})`;
   return (
     <motion.div
       variants={fadeUp}
@@ -33,11 +43,12 @@ export const ImagenPreviewMiniatura = memo(function ImagenPreviewMiniatura({
         <div className="border-line relative size-20 shrink-0 overflow-hidden rounded-xl border shadow-xs">
           <img
             src={imagePreview}
-            alt={imageFile?.name || 'Vista previa del servicio'}
+            alt={resolvedName}
             width={80}
             height={80}
             decoding="async"
             loading="lazy"
+            onError={onImageError}
             className="size-full object-cover"
           />
         </div>
@@ -53,32 +64,36 @@ export const ImagenPreviewMiniatura = memo(function ImagenPreviewMiniatura({
           </div>
           <p
             className="text-ink max-w-xs truncate text-xs font-semibold"
-            title={imageFile?.name}
+            title={resolvedName}
           >
-            {imageFile?.name || 'imagen_servicio.jpg'}
+            {resolvedName}
           </p>
-          <p className="text-ink-muted text-[11px]">
-            Capturada desde tu dispositivo ({imageFile?.type || 'image/jpeg'})
-          </p>
+          <p className="text-ink-muted text-[11px]">{resolvedSubtitle}</p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 self-end sm:self-center">
-        <button
-          type="button"
-          onClick={onCambiar}
-          className="border-line bg-panel text-ink hover:bg-canvas cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-2xs transition-colors"
-        >
-          Cambiar foto
-        </button>
-        <button
-          type="button"
-          onClick={onQuitar}
-          className="cursor-pointer rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/60"
-        >
-          Eliminar
-        </button>
-      </div>
+      {(onCambiar || onQuitar) && (
+        <div className="flex items-center gap-2 self-end sm:self-center">
+          {onCambiar && (
+            <button
+              type="button"
+              onClick={onCambiar}
+              className="border-line bg-panel text-ink hover:bg-canvas cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-2xs transition-colors"
+            >
+              Cambiar foto
+            </button>
+          )}
+          {onQuitar && (
+            <button
+              type="button"
+              onClick={onQuitar}
+              className="cursor-pointer rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/60"
+            >
+              Eliminar
+            </button>
+          )}
+        </div>
+      )}
     </motion.div>
   );
 });

@@ -226,14 +226,25 @@ export function useGestionOperativa(enabled: boolean, includeTalent = true) {
   const registerNonGuestPersona = useCallback(
     async (
       input: PersonaInput,
-    ): Promise<{ ok: boolean; validation: StatusCodeValidationResult }> => {
+    ): Promise<{ ok: boolean; updated?: boolean; validation: StatusCodeValidationResult }> => {
       const result = await createNonGuestPersona(input)
       if (result.ok && result.person) {
-        const created = result.person
-        setPersonas((prev) => [created, ...prev])
-        setResponsableItems((prev) => [toResponsableDropdownItem(created), ...prev])
+        const saved = result.person
+        setPersonas((prev) => {
+          const exists = prev.some((p) => p.id === saved.id)
+          return exists
+            ? prev.map((p) => (p.id === saved.id ? saved : p))
+            : [saved, ...prev]
+        })
+        const dropdownItem = toResponsableDropdownItem(saved)
+        setResponsableItems((prev) => {
+          const exists = prev.some((item) => item.option.value === saved.id)
+          return exists
+            ? prev.map((item) => (item.option.value === saved.id ? dropdownItem : item))
+            : [dropdownItem, ...prev]
+        })
       }
-      return { ok: result.ok, validation: result.validation }
+      return { ok: result.ok, updated: result.updated, validation: result.validation }
     },
     [],
   )

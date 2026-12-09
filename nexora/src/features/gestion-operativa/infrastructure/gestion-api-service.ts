@@ -13,6 +13,10 @@ import type { ApiRole } from '../../roles/domain/role-router'
 import { ApiPersonaRepository } from '../../personas/infrastructure/api-persona-repository'
 import type { PersonListItem } from '../../personas/domain/persona-list'
 import { toPersonaPayload, type PersonaInput } from '../../personas/domain/persona'
+import {
+  invalidateRoleNameCache,
+  resolvePersonsRoleNames,
+} from './role-name-resolver'
 
 const GUEST_ROLE_TOKENS = new Set(['huesped', 'huésped', 'guest', 'role-huesped'])
 
@@ -39,6 +43,7 @@ export interface CreateRoleApiResult {
 
 export interface CreatePersonApiResult {
   ok: boolean
+  updated?: boolean
   person?: PersonListItem
   validation: StatusCodeValidationResult
 }
@@ -64,6 +69,7 @@ export function invalidateGestionPersonsCache(): void {
 
 export function invalidateGestionRolesCache(): void {
   rolesCache = null
+  invalidateRoleNameCache()
 }
 
 async function fetchPersonsSnapshot(forceRefresh = false): Promise<PersonsFetchResult> {
@@ -153,9 +159,72 @@ export async function fetchNonGuestPersonas(): Promise<NonGuestPersonsResult> {
   }
 }
 
+function findMatchingPersonId(
+  persons: ReadonlyArray<PersonListItem>,
+  documentNumber: string,
+  email: string,
+): string | null {
+  const normDoc = documentNumber.trim().toLowerCase()
+  const normEmail = email.trim().toLowerCase()
+  const match = persons.find((p) => {
+    const pDoc = String(p.document_number ?? '').trim().toLowerCase()
+    const pEmail = String(p.email ?? '').trim().toLowerCase()
+    return (normDoc && pDoc === normDoc) || (normEmail && pEmail === normEmail)
+  })
+  return match?.id ?? null
+}
+
+function buildPersonRecord(
+  id: string,
+  payload: ReturnType<typeof toPersonaPayload>,
+  createdAt?: string,
+): PersonListItem {
+  return {
+    id,
+    document_type: payload.document_type,
+    document_number: payload.document_number,
+    name: payload.name,
+    phone_number: payload.phone_number,
+    email: payload.email,
+    date_of_birth: payload.date_of_birth ?? '',
+    gender: payload.gender ?? '',
+    nationality: payload.nationality,
+    roles: payload.roles ?? [],
+    created_at: createdAt ?? new Date().toISOString(),
+  }
+}
+
 export async function createNonGuestPersona(input: PersonaInput): Promise<CreatePersonApiResult> {
   try {
     const payload = toPersonaPayload(input)
+    const snapshot = await fetchPersonsSnapshot()
+    let existingId = findMatchingPersonId(
+      snapshot.data,
+      payload.document_number,
+      payload.email,
+    )
+
+    if (existingId) {
+      const putRes = await executeBalancedRequest(() =>
+        api.put<unknown>(`/persons/${existingId}`, payload, {
+          headers: { 'Content-Type': 'application/json' },
+          validateStatus: () => true,
+        }),
+      )
+      const putValidation = validateStatusCode(putRes.status)
+      if (putValidation.isValid) {
+        invalidateGestionPersonsCache()
+        const data = putRes.data as Partial<PersonListItem> | undefined
+        return {
+          ok: true,
+          updated: true,
+          person: buildPersonRecord(data?.id ?? existingId, payload, data?.created_at),
+          validation: putValidation,
+        }
+      }
+      return { ok: false, updated: true, validation: putValidation }
+    }
+
     const response = await executeBalancedRequest(() =>
       api.post<unknown>('/persons', payload, {
         headers: { 'Content-Type': 'application/json' },
@@ -163,25 +232,47 @@ export async function createNonGuestPersona(input: PersonaInput): Promise<Create
       }),
     )
 
+    if (response.status === 409) {
+      const refreshed = await fetchPersonsSnapshot(true)
+      existingId = findMatchingPersonId(
+        refreshed.data,
+        payload.document_number,
+        payload.email,
+      )
+      if (existingId) {
+        const putRes = await executeBalancedRequest(() =>
+          api.put<unknown>(`/persons/${existingId}`, payload, {
+            headers: { 'Content-Type': 'application/json' },
+            validateStatus: () => true,
+          }),
+        )
+        const putValidation = validateStatusCode(putRes.status)
+        if (putValidation.isValid) {
+          invalidateGestionPersonsCache()
+          const data = putRes.data as Partial<PersonListItem> | undefined
+          return {
+            ok: true,
+            updated: true,
+            person: buildPersonRecord(data?.id ?? existingId, payload, data?.created_at),
+            validation: putValidation,
+          }
+        }
+        return { ok: false, updated: true, validation: putValidation }
+      }
+    }
+
     const validation = validateStatusCode(response.status)
     if (validation.isValid) {
       invalidateGestionPersonsCache()
       const data = response.data as Partial<PersonListItem> | undefined
       return {
         ok: true,
-        person: {
-          id: data?.id ?? `person-${Date.now().toString(36)}`,
-          document_type: payload.document_type,
-          document_number: payload.document_number,
-          name: payload.name,
-          phone_number: payload.phone_number,
-          email: payload.email,
-          date_of_birth: payload.date_of_birth ?? '',
-          gender: payload.gender ?? '',
-          nationality: payload.nationality,
-          roles: payload.roles ?? [],
-          created_at: data?.created_at ?? new Date().toISOString(),
-        },
+        updated: false,
+        person: buildPersonRecord(
+          data?.id ?? `person-${Date.now().toString(36)}`,
+          payload,
+          data?.created_at,
+        ),
         validation,
       }
     }
@@ -222,6 +313,7 @@ function mapRoomsToDropdownOptions(rooms: ReadonlyArray<RawRoomLike>): DropdownO
 export interface ResponsableDropdownItem {
   option: DropdownOption
   group: 'personas' | 'huespedes'
+  roles: string[]
 }
 
 export interface PersonsCatalogBundle {
@@ -234,19 +326,16 @@ export function toResponsableDropdownItem(
 ): ResponsableDropdownItem {
   const isGuest = isGuestOnlyPerson(person)
   const group: 'personas' | 'huespedes' = isGuest ? 'huespedes' : 'personas'
-  const rolesText =
-    Array.isArray(person.roles) && person.roles.length > 0
-      ? person.roles.join(', ')
-      : isGuest
-        ? 'Huésped'
-        : 'Personal'
-  const groupLabel = isGuest ? 'Huésped' : 'Persona'
+  const roles = Array.isArray(person.roles)
+    ? person.roles.map((r) => String(r))
+    : []
 
   return {
     group,
+    roles,
     option: {
       value: person.id,
-      label: `${person.name} · ${groupLabel} (${rolesText})`,
+      label: person.name,
       id: person.id,
       rawName: person.name,
     },
@@ -272,9 +361,12 @@ export async function fetchPersonsCatalogBundle(
   forceRefresh = false,
 ): Promise<PersonsCatalogBundle> {
   const result = await fetchPersonsSnapshot(forceRefresh)
+  const personsWithRoleNames = await resolvePersonsRoleNames(result.data)
   return {
-    nonGuestPersonas: result.data.filter((person) => !isGuestOnlyPerson(person)),
-    responsableItems: mapResponsablesFromPersons(result.data),
+    nonGuestPersonas: personsWithRoleNames.filter(
+      (person) => !isGuestOnlyPerson(person),
+    ),
+    responsableItems: mapResponsablesFromPersons(personsWithRoleNames),
   }
 }
 
@@ -282,7 +374,8 @@ export async function fetchResponsablesDropdownOptions(): Promise<
   ResponsableDropdownItem[]
 > {
   const result = await fetchPersonsSnapshot()
-  return mapResponsablesFromPersons(result.data)
+  const personsWithRoleNames = await resolvePersonsRoleNames(result.data)
+  return mapResponsablesFromPersons(personsWithRoleNames)
 }
 
 export async function fetchHabitacionDropdownOptions(

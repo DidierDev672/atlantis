@@ -47,6 +47,12 @@ export const GestionRocketFeedback = memo(function GestionRocketFeedback({
             loop
             size="md"
             interactive={false}
+            labels={{
+              idle: 'Plataforma de procesos lista',
+              ignition: 'Ignición de secuencia operativa…',
+              ascent: 'Propulsando flujo en órbita…',
+              done: 'Telemetría de proceso acoplada',
+            }}
             className="border-line/60 bg-panel border shadow-inner"
           />
         </Suspense>
