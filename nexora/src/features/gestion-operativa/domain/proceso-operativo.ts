@@ -104,6 +104,10 @@ export interface EvidenciaFoto {
   name: string
   /** Referencia ligera de tamaño aproximado en bytes */
   sizeBytes?: number
+  /** URL pública permanente en Supabase Storage */
+  publicUrl?: string
+  /** Ruta interna en el bucket de Supabase para limpieza */
+  storagePath?: string
   /** Data URL opcional (en persistencia local se omiten cadenas Base64 pesadas) */
   dataUrl?: string
 }
@@ -160,6 +164,7 @@ export interface ProcesoOperativoInput {
 
 export interface ProcesoValidationErrors {
   tipo?: string
+  habitacionId?: string
   titulo?: string
   descripcion?: string
   costoEstimado?: string
@@ -230,6 +235,15 @@ export function validateProcesoInput(
 
   if (!input.tipo) {
     errors.tipo = 'Selecciona el tipo de proceso.'
+  }
+
+  const requiresRoom =
+    input.tipo === 'limpieza' ||
+    input.tipo === 'mantenimiento' ||
+    input.tipo === 'dano_habitaciones'
+  const roomId = (input.habitacionId || input.habitacionIds?.[0] || '').trim()
+  if (requiresRoom && !roomId) {
+    errors.habitacionId = 'Selecciona una habitación válida para registrar este proceso.'
   }
 
   const titulo = input.titulo.trim()

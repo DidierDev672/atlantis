@@ -324,11 +324,13 @@ export const ReservaRecepcionDrawer = memo(function ReservaRecepcionDrawer({
   onSuccessCreated,
 }: ReservaRecepcionDrawerProps) {
   const { policy } = useDeviceResourceProfile();
+  const isCanceled = Boolean(reserva && isReservaCanceled(reserva));
+  const shouldOpen = Boolean(reserva) && !isCanceled;
 
   return (
     <MotionConfig reducedMotion={policy.enableAnimations ? 'user' : 'always'}>
       <Drawer
-        isOpen={Boolean(reserva)}
+        isOpen={shouldOpen}
         onClose={onClose}
         size="full"
         expandable
@@ -345,7 +347,7 @@ export const ReservaRecepcionDrawer = memo(function ReservaRecepcionDrawer({
             : undefined
         }
       >
-        {reserva && (
+        {reserva && !isCanceled && (
           <ReservaRecepcionDrawerBody
             key={reserva.id}
             reserva={reserva}

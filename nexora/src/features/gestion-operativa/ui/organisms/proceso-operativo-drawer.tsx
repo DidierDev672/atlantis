@@ -3,7 +3,6 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faClock } from '@fortawesome/free-solid-svg-icons'
 import { PlanetAlert } from '../../../../shared/alert/organisms/PlanetAlert'
 import { Drawer } from '../../../../shared/ui/Drawer'
-import { Input } from '../../../../shared/ui/Input'
 import { Textarea } from '../../../../shared/ui/Textarea'
 import type { DropdownOption } from '../../../recursos/domain/dropdown'
 import { RecursosDropdown } from '../../../recursos/ui/molecules/recursos-dropdown'
@@ -16,9 +15,15 @@ import type { ResponsableDropdownItem } from '../../infrastructure/gestion-api-s
 import { TIPO_BADGE_META } from '../lib/tipo-proceso-meta'
 import { EvidenciasUploader } from '../molecules/evidencias-uploader'
 import { GestionRocketFeedback } from '../molecules/gestion-rocket-feedback'
+import { ProcesoDescripcionField } from '../molecules/proceso-descripcion-field'
 import { ProcesoSubtipoSection } from '../molecules/proceso-subtipo-section'
 import { ResponsableSelector } from '../molecules/responsable-selector'
 import { TipoProcesoGrid } from '../molecules/tipo-proceso-grid'
+
+const ALLOWED_RESPONSABLE_ROLES = [
+  'recepcionista',
+  'administrador',
+] as const
 
 export interface ProcesoOperativoDrawerProps {
   isOpen: boolean
@@ -60,8 +65,8 @@ export const ProcesoOperativoDrawer = memo(function ProcesoOperativoDrawer({
     >
       {form.submitting ? (
         <GestionRocketFeedback
-          title="Registrando proceso operativo…"
-          subtitle="Guardando protocolo y prioridad en el tablero del hotel."
+          title="Calibrando órbita de ingeniería de procesos…"
+          subtitle="Ejecutando secuencia de telemetría, balanceo de flujo y despacho orbital del protocolo."
         />
       ) : (
         <form
@@ -69,14 +74,11 @@ export const ProcesoOperativoDrawer = memo(function ProcesoOperativoDrawer({
           className="flex flex-col gap-5"
           noValidate
         >
-          {form.successMessage && (
+          {form.apiAlert && (
             <PlanetAlert
-              variant="success"
-              planet="earth"
-              title="Proceso creado"
-              message={form.successMessage}
+              {...form.apiAlert}
               dismissible
-              onClose={() => form.setSuccessMessage(null)}
+              onClose={form.clearApiAlert}
             />
           )}
 
@@ -118,7 +120,11 @@ export const ProcesoOperativoDrawer = memo(function ProcesoOperativoDrawer({
             isLoading={habitacionesLoading}
             multiple
             selectedValues={form.selectedHabitacionIds}
-            onMultiChange={form.setSelectedHabitacionIds}
+            onMultiChange={(ids) => {
+              form.setSelectedHabitacionIds(ids)
+              form.clearError('habitacionId')
+            }}
+            error={form.errors.habitacionId}
           />
 
           {/* Sección contextual debajo de Habitaciones según el tipo de proceso */}
@@ -146,38 +152,24 @@ export const ProcesoOperativoDrawer = memo(function ProcesoOperativoDrawer({
             onClearError={form.clearError}
           />
 
-          <Input
-            label="Título del proceso"
-            placeholder={form.schema.tituloPlaceholder}
-            required
-            value={form.titulo}
-            onChange={(e) => {
-              form.setTitulo(e.target.value)
-              form.clearError('titulo')
-            }}
-            error={form.errors.titulo}
-          />
-
           <ResponsableSelector
             items={responsableItems}
             isLoading={responsablesLoading}
+            isDisabled
             value={form.responsableId}
+            allowedRoles={ALLOWED_RESPONSABLE_ROLES}
             onSelect={(id, name) => {
               form.setResponsableId(id)
               form.setResponsable(name)
             }}
           />
 
-          <Textarea
-            label="Descripción y pasos del proceso"
+          <ProcesoDescripcionField
+            tipo={form.tipo}
             placeholder={form.schema.descripcionPlaceholder}
-            rows={4}
-            maxLength={400}
-            showCount
-            required
             value={form.descripcion}
-            onChange={(e) => {
-              form.setDescripcion(e.target.value)
+            onChange={(nextValue) => {
+              form.setDescripcion(nextValue)
               form.clearError('descripcion')
             }}
             error={form.errors.descripcion}

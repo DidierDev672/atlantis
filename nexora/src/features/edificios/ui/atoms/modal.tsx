@@ -1,13 +1,19 @@
 import { memo, useEffect, type ReactNode } from 'react'
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons'
 import { AnimatePresence, motion } from 'motion/react'
 import { fadeUp } from '../../../../design-tokens/motion'
 import { useDeviceResourceProfile } from '../../../../shared/lib/use-device-resource-profile'
+import { PlanetIcon } from '../../../../shared/venus-planet/atoms/PlanetIcon'
+import { SIZE_PX } from '../../../../shared/venus-planet/lib/config'
+import { VenusGlobe } from '../../../../shared/venus-planet/organisms/VenusGlobe'
 import { cn } from '../lib/cn'
 
 export interface ModalProps {
   isOpen: boolean
   onClose: () => void
   title?: string
+  icon?: IconDefinition
   className?: string
   children: ReactNode
 }
@@ -20,6 +26,7 @@ export const Modal = memo(function Modal({
   isOpen,
   onClose,
   title,
+  icon = faCircleInfo,
   className,
   children,
 }: ModalProps) {
@@ -55,7 +62,12 @@ export const Modal = memo(function Modal({
 
   const headerNode = title ? (
     <div className="mb-4 flex items-start justify-between gap-3">
-      <h2 className="text-lg font-bold text-ink">{title}</h2>
+      <div className="flex min-w-0 items-center gap-3">
+        <VenusGlobe size="tiny" animated={policy.enableAnimations}>
+          <PlanetIcon icon={icon} px={SIZE_PX.tiny} />
+        </VenusGlobe>
+        <h2 className="text-lg font-bold text-ink">{title}</h2>
+      </div>
       <button
         type="button"
         onClick={onClose}

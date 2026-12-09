@@ -23,8 +23,9 @@ import { useDeviceResourceProfile } from '../../../shared/lib/use-device-resourc
 import { Loading } from '../../../shared/loading'
 import { subscribeToAuthPermissionChanges } from '../../personas/domain/personas-permissions'
 import { useGestionOperativa } from '../application/use-gestion-operativa'
-import type { TipoProceso } from '../domain/proceso-operativo'
+import type { TipoProceso, ProcesoOperativo } from '../domain/proceso-operativo'
 import { GestionCard } from './molecules/gestion-card'
+import type { ProcesoDetalleModalProps } from './molecules/proceso-detalle-modal'
 import type { ProcesoOperativoDrawerProps } from './organisms/proceso-operativo-drawer'
 import { ProcesosRecientesPanel } from './organisms/procesos-recientes-panel'
 import type { RegistrarPersonaDrawerProps } from './organisms/registrar-persona-drawer'
@@ -69,6 +70,11 @@ const LazyRegistrarPersonaDrawer = lazyWithFallback<RegistrarPersonaDrawerProps>
   'RegistrarPersonaDrawer',
 )
 
+const LazyProcesoDetalleModal = lazyWithFallback<ProcesoDetalleModalProps>(
+  async () => (await import('./molecules/proceso-detalle-modal')).ProcesoDetalleModal,
+  'ProcesoDetalleModal',
+)
+
 /**
  * Página de Gestión Operativa y Talento.
  * - Super admin, Administrador y rol combinado Administrador + Recepcionista:
@@ -90,6 +96,7 @@ export const GestionOperativaPage = memo(function GestionOperativaPage() {
 
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null)
   const [initialProcesoTipo, setInitialProcesoTipo] = useState<TipoProceso>('limpieza')
+  const [selectedProceso, setSelectedProceso] = useState<ProcesoOperativo | null>(null)
 
   const {
     procesos,
@@ -135,6 +142,7 @@ export const GestionOperativaPage = memo(function GestionOperativaPage() {
   }, [canManageTalent, ensureDrawerCatalogs])
 
   const handleCloseDrawer = useCallback(() => setActiveDrawer(null), [])
+  const handleCloseDetalle = useCallback(() => setSelectedProceso(null), [])
 
   const effectiveActiveDrawer: ActiveDrawer =
     !canManageTalent && (activeDrawer === 'roles' || activeDrawer === 'personas')
@@ -234,7 +242,17 @@ export const GestionOperativaPage = memo(function GestionOperativaPage() {
           onUpdateStatus={updateProcesoStatus}
           onDeleteProceso={deleteProceso}
           onOpenCreate={handleOpenProcesos}
+          onSelectProceso={setSelectedProceso}
         />
+
+        {selectedProceso && (
+          <Suspense fallback={null}>
+            <LazyProcesoDetalleModal
+              proceso={selectedProceso}
+              onClose={handleCloseDetalle}
+            />
+          </Suspense>
+        )}
 
         {/* Drawers lazy-loaded (solo montados cuando están activos) */}
         {effectiveActiveDrawer === 'procesos' && (

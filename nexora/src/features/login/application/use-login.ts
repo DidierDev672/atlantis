@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { isAxiosError } from 'axios'
 import { updateAuthUserFromLoginResponse } from '../../../shared/auth-storage'
+import { queueLoginWelcomeAlert } from '../../../shared/lib/login-welcome-alert'
 import { validateStatusCode } from '../../../shared/lib/status-code-validator'
 import {
   resolveRoleRedirect,
@@ -18,21 +19,21 @@ import { loginWithCredentials } from '../infrastructure/api-login-repository'
 
 export interface UseLoginParams {
   onSuccess?: (token: string) => void
+  onContinue?: () => void
 }
 
 /**
  * Hook de aplicación para el flujo de autenticación:
  * validación de formulario, envío protegido contra doble clic,
- * persistencia de sesión/rol y manejo de errores `try / catch`.
+ * persistencia de sesión/rol, disparo de bienvenida con `PlanetAlert` (4s) y redirección al Home.
  */
-export function useLogin({ onSuccess }: UseLoginParams = {}) {
+export function useLogin({ onSuccess, onContinue }: UseLoginParams = {}) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState<LoginErrors>({})
   const [loading, setLoading] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
-  const [welcomeEmail, setWelcomeEmail] = useState<string | null>(null)
   const [roleIssueModalData, setRoleIssueModalData] =
     useState<RoleIssueModalData | null>(null)
   const submittingRef = useRef(false)
@@ -61,22 +62,19 @@ export function useLogin({ onSuccess }: UseLoginParams = {}) {
     setShowPassword((prev) => !prev)
   }, [])
 
-  const handleDismissWelcome = useCallback(() => {
-    setWelcomeEmail(null)
-  }, [])
-
   const handleCloseRoleIssueModal = useCallback(() => {
     try {
       const savedEmail = roleIssueModalData?.userEmail
       setRoleIssueModalData(null)
       if (savedEmail) {
-        setWelcomeEmail(savedEmail)
+        queueLoginWelcomeAlert({ email: savedEmail })
+        onContinue?.()
       }
     } catch (error) {
       console.error('Error al cerrar modal de rol:', error)
       setRoleIssueModalData(null)
     }
-  }, [roleIssueModalData])
+  }, [onContinue, roleIssueModalData])
 
   const handleSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
@@ -142,7 +140,12 @@ export function useLogin({ onSuccess }: UseLoginParams = {}) {
             userEmail: cleanEmail,
           })
         } else {
-          setWelcomeEmail(cleanEmail)
+          const userName =
+            typeof updatedUser?.name === 'string' && updatedUser.name.trim()
+              ? updatedUser.name.trim()
+              : undefined
+          queueLoginWelcomeAlert({ email: cleanEmail, userName })
+          onContinue?.()
         }
       } catch (error) {
         if (isAxiosError(error)) {
@@ -164,7 +167,7 @@ export function useLogin({ onSuccess }: UseLoginParams = {}) {
         submittingRef.current = false
       }
     },
-    [email, onSuccess, password]
+    [email, onContinue, onSuccess, password]
   )
 
   return {
@@ -174,12 +177,10 @@ export function useLogin({ onSuccess }: UseLoginParams = {}) {
     errors,
     loading,
     serverError,
-    welcomeEmail,
     roleIssueModalData,
     handleEmailChange,
     handlePasswordChange,
     toggleShowPassword,
-    handleDismissWelcome,
     handleCloseRoleIssueModal,
     handleSubmit,
   }

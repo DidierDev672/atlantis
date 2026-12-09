@@ -14,7 +14,12 @@ import {
   staggerItem,
 } from '../../../../design-tokens/motion';
 import type { ReservaViewItem } from '../../domain/reserva-list-types';
+import {
+  isReservaCanceled,
+  isReservaFinalizada,
+} from '../../domain/reserva-state-evaluator';
 import { ReservaStateBadge } from '../atoms/reserva-state-badge';
+import { ReservaTerminalBadge } from '../atoms/reserva-terminal-badge';
 import { ReservaCardItem } from './reserva-card-item';
 
 const AGENT_GUEST_PALETTE = [
@@ -254,16 +259,22 @@ export const ReservasTablaView = memo(function ReservasTablaView({
                   {/* Estado */}
                   <td className="px-5 py-4 whitespace-nowrap">
                     <div className="space-y-1">
-                      <ReservaStateBadge
-                        label={item.stateLabel}
-                        tone={item.stateTone}
-                        status={item.state}
-                      />
-                      {item.receptionStatus?.isRecepcionadaConHabitacion && (
-                        <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                          Recepcionada · {item.roomDisplayName}
-                        </p>
+                      {isReservaCanceled(item) || isReservaFinalizada(item) ? (
+                        <ReservaTerminalBadge state={item} />
+                      ) : (
+                        <ReservaStateBadge
+                          label={item.stateLabel}
+                          tone={item.stateTone}
+                          status={item.state}
+                        />
                       )}
+                      {!isReservaCanceled(item) &&
+                        !isReservaFinalizada(item) &&
+                        item.receptionStatus?.isRecepcionadaConHabitacion && (
+                          <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            Recepcionada · {item.roomDisplayName}
+                          </p>
+                        )}
                       {item.timeline && !item.timeline.isTerminal && (
                         <p className="text-ink-muted text-[11px]">
                           {item.timeline.remainingLabel}

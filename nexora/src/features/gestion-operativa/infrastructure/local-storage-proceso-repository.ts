@@ -28,6 +28,14 @@ function sanitizeProcesosForStorage(
       const approxBytes =
         ev.sizeBytes ?? (ev.dataUrl ? Math.round((ev.dataUrl.length * 3) / 4) : undefined);
 
+      const baseFields: EvidenciaFoto = {
+        id: ev.id,
+        name: ev.name,
+        sizeBytes: approxBytes,
+        ...(ev.publicUrl ? { publicUrl: ev.publicUrl } : {}),
+        ...(ev.storagePath ? { storagePath: ev.storagePath } : {}),
+      };
+
       if (
         !stripAllDataUrls &&
         ev.dataUrl &&
@@ -36,18 +44,12 @@ function sanitizeProcesosForStorage(
       ) {
         remainingBudget -= ev.dataUrl.length;
         return {
-          id: ev.id,
-          name: ev.name,
-          sizeBytes: approxBytes,
+          ...baseFields,
           dataUrl: ev.dataUrl,
         };
       }
 
-      return {
-        id: ev.id,
-        name: ev.name,
-        sizeBytes: approxBytes,
-      };
+      return baseFields;
     });
 
     return {
@@ -111,6 +113,47 @@ function buildInitialProcesos(): ProcesoOperativo[] {
       creadoEn: now,
     },
   ];
+}
+
+export interface EvidenciaVisualizacionCheck {
+  visualizable: boolean
+  src: string | null
+  reason: string | null
+}
+
+/**
+ * Verifica si una evidencia fotográfica almacenada cuenta con una fuente válida
+ * para visualizarse y explica la causa amigable cuando no es posible mostrarla.
+ */
+export function checkEvidenciaVisualizable(
+  ev: EvidenciaFoto,
+): EvidenciaVisualizacionCheck {
+  const src = (ev.publicUrl || ev.dataUrl || '').trim()
+  if (!src) {
+    return {
+      visualizable: false,
+      src: null,
+      reason:
+        'Esta fotografía solo conservó su referencia local porque superó el espacio disponible del navegador o no completó la subida.',
+    }
+  }
+
+  const isSupportedProtocol =
+    src.startsWith('https://') ||
+    src.startsWith('http://') ||
+    src.startsWith('data:image/') ||
+    src.startsWith('blob:')
+
+  if (!isSupportedProtocol) {
+    return {
+      visualizable: false,
+      src: null,
+      reason:
+        'La ruta guardada para esta fotografía no tiene un formato compatible para mostrarse en pantalla.',
+    }
+  }
+
+  return { visualizable: true, src, reason: null }
 }
 
 export class LocalStorageProcesoRepository implements IProcesoRepository {
@@ -254,7 +297,7 @@ export class LocalStorageProcesoRepository implements IProcesoRepository {
           ? costo
           : danoLavanderia?.costoOperacion,
       requiereBloqueoHabitacion: input.requiereBloqueoHabitacion,
-      estado: 'pendiente',
+      estado: 'completado',
       creadoPor: creadoPor.trim() || 'Administrador',
       creadoEn: new Date().toISOString(),
     };

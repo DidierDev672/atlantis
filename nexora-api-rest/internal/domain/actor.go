@@ -113,6 +113,12 @@ func (a Actor) IsReception() bool {
 	return norm == RoleReception || norm == "recepcionista" || norm == "recepcion"
 }
 
+// IsHousekeeping reports whether the actor has the operational housekeeping role.
+func (a Actor) IsHousekeeping() bool {
+	norm := normalizeRoleName(a.RoleName)
+	return norm == RoleHousekeeping || norm == "camareria" || norm == "limpieza"
+}
+
 // HasFullAccess reports whether the actor has unrestricted access to all application routes and endpoints.
 func (a Actor) HasFullAccess() bool {
 	return a.IsSuperAdmin() || a.IsAdmin()
@@ -226,6 +232,7 @@ func (a Actor) CanAccessEndpoint(method, path string) bool {
 			"/service-assignment",
 			"/service-assignments",
 			"/guest-attendant",
+			"/api/v1/operational-processes",
 		}
 		for _, prefix := range fullAccessPrefixes {
 			if cleanPath == prefix || strings.HasPrefix(cleanPath, prefix+"/") {
@@ -267,6 +274,15 @@ func (a Actor) CanAccessEndpoint(method, path string) bool {
 		}
 
 		return false
+	}
+
+	if a.IsHousekeeping() {
+		if cleanPath == "/api/v1/operational-processes" || strings.HasPrefix(cleanPath, "/api/v1/operational-processes/") {
+			return true
+		}
+		if method == "GET" && (cleanPath == "/room" || strings.HasPrefix(cleanPath, "/room/")) {
+			return true
+		}
 	}
 
 	return false

@@ -11,8 +11,13 @@ import {
 import { motion } from 'motion/react'
 import { fadeIn } from '../../../../design-tokens/motion'
 import type { ReservaViewItem } from '../../domain/reserva-list-types'
+import {
+  isReservaCanceled,
+  isReservaFinalizada,
+} from '../../domain/reserva-state-evaluator'
 import { ReservaStateBadge } from '../atoms/reserva-state-badge'
 import { ReservaCardPlanet } from '../atoms/reserva-card-planet'
+import { ReservaTerminalBadge } from '../atoms/reserva-terminal-badge'
 
 interface ReservaCardItemProps {
   item: ReservaViewItem
@@ -151,13 +156,15 @@ export const ReservaCardItem = memo(function ReservaCardItem({
         <ReservaStateBadge label={item.stateLabel} tone={item.stateTone} status={item.state} />
       </div>
 
-      {/* Verificación de recepción y habitación asignada */}
+      {/* Verificación de recepción, habitación asignada o estado terminal (Cancelada / Finalizada) */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="text-ink-muted inline-flex min-w-0 items-center gap-1.5 font-medium">
           <FontAwesomeIcon icon={faBed} className="text-primary size-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{item.roomDisplayName}</span>
         </span>
-        {item.receptionStatus?.isRecepcionadaConHabitacion ? (
+        {isReservaCanceled(item) || isReservaFinalizada(item) ? (
+          <ReservaTerminalBadge state={item} />
+        ) : item.receptionStatus?.isRecepcionadaConHabitacion ? (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
             <FontAwesomeIcon icon={faCircleCheck} className="size-2.5" aria-hidden="true" />
             <span>Recepcionada · Hab. asignada</span>

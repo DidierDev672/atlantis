@@ -6,6 +6,7 @@ import {
   type ReservaNotificationLevel,
   type ReservaTimelineStage,
 } from '../../domain/reserva-timeline';
+import { autoFinalizeExpiredReservas } from '../../application/auto-finalize-expired-reservas';
 import { fetchReservasFromApi } from '../../infrastructure/api-reserva-list-repository';
 
 export interface ReservaNotificationsMonitorProps {
@@ -98,9 +99,17 @@ export const ReservaNotificationsMonitor = memo(
         try {
           const result = await fetchReservasFromApi({ forceRefresh });
           const now = new Date();
+          const autoFinalized = await autoFinalizeExpiredReservas(
+            result.items,
+            { now, onSelectReserva }
+          );
+          const autoFinalizedIds = new Set(
+            autoFinalized.map((entry) => entry.reservaId)
+          );
           const alerts: TimelineAlertEntry[] = [];
 
           for (const rawItem of result.items) {
+            if (autoFinalizedIds.has(rawItem.id)) continue;
             const timeline = evaluateReservaTimelineState({
               checkInDate: rawItem.checkInDate,
               checkOutDate: rawItem.checkOutDate,
@@ -163,7 +172,7 @@ export const ReservaNotificationsMonitor = memo(
           // Falla silenciosa; el monitor reintentará en el próximo ciclo
         }
       },
-      [scheduleBatch]
+      [onSelectReserva, scheduleBatch]
     );
 
     useEffect(() => {

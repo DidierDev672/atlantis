@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import type { PlanetAlertProps } from '../../../shared/lib/status-code-validator'
 import type { DropdownOption } from '../../recursos/domain/dropdown'
+import { submitOperationalProcess } from '../infrastructure/operational-process-api'
 import {
   PROCESO_FORM_SCHEMAS,
   SUBTIPO_SECTION_CONFIG,
-  TIPO_PROCESO_OPTIONS,
   validateProcesoInput,
   type DanoHabitacionesInput,
   type DanoLavanderiaInput,
@@ -82,14 +83,13 @@ export function useProcesoForm(params: {
   const [requiereBloqueo, setRequiereBloqueo] = useState(false)
   const [errors, setErrors] = useState<ProcesoValidationErrors>({})
   const [submitting, setSubmitting] = useState(false)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
-  const submitTimerRef = useRef<number | null>(null)
+  const [apiAlert, setApiAlert] = useState<PlanetAlertProps | null>(null)
+  const mountedRef = useRef(true)
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
-      if (submitTimerRef.current !== null) {
-        window.clearTimeout(submitTimerRef.current)
-      }
+      mountedRef.current = false
     }
   }, [])
 
@@ -139,14 +139,17 @@ export function useProcesoForm(params: {
   }, [habitacionOptions, selectedHabitacionIds])
 
   const schema = PROCESO_FORM_SCHEMAS[tipo]
-  const selectedTipoOption = TIPO_PROCESO_OPTIONS.find((opt) => opt.value === tipo)
   const isLaundryDamage = tipo === 'dano_lavanderia'
   const isMaintenance = tipo === 'mantenimiento'
   const isRoomDamage = tipo === 'dano_habitaciones'
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const clearApiAlert = () => setApiAlert(null)
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setSuccessMessage(null)
+    setApiAlert(null)
+
+    const resolvedTitulo = titulo.trim() || schema.title
 
     const payload: ProcesoOperativoInput = {
       tipo,
@@ -157,7 +160,7 @@ export function useProcesoForm(params: {
       lavanderiaDetalle: tipo === 'lavanderia' ? lavanderiaDetalle : undefined,
       limpiezaDetalle: tipo === 'limpieza' ? limpiezaDetalle : undefined,
       prioridad,
-      titulo,
+      titulo: resolvedTitulo,
       habitacionId: selectedHabitacionIds[0],
       habitacionLabel: selectedHabitacionLabels.join(', '),
       habitacionIds: selectedHabitacionIds,
@@ -176,18 +179,19 @@ export function useProcesoForm(params: {
     if (Object.keys(nextErrors).length > 0) return
 
     setSubmitting(true)
-    if (submitTimerRef.current !== null) {
-      window.clearTimeout(submitTimerRef.current)
+    try {
+      const result = await submitOperationalProcess(payload)
+      if (!mountedRef.current) return
+      setApiAlert(result.alertProps)
+      if (result.ok) {
+        onCreateProceso(payload)
+        resetForm(true)
+      }
+    } finally {
+      if (mountedRef.current) {
+        setSubmitting(false)
+      }
     }
-    submitTimerRef.current = window.setTimeout(() => {
-      submitTimerRef.current = null
-      onCreateProceso(payload)
-      setSubmitting(false)
-      setSuccessMessage(
-        `Proceso de ${selectedTipoOption?.label ?? tipo} creado correctamente.`,
-      )
-      resetForm(true)
-    }, 350)
   }
 
   return {
@@ -225,8 +229,8 @@ export function useProcesoForm(params: {
     setRequiereBloqueo,
     errors,
     submitting,
-    successMessage,
-    setSuccessMessage,
+    apiAlert,
+    clearApiAlert,
     schema,
     isMaintenance,
     handleChangeTipo,

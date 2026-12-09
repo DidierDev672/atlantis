@@ -9,14 +9,7 @@ import { DEFAULT_HOTEL_NAME, type LoginProps } from '../domain/login'
 import { LoginLogo } from './atoms/login-logo'
 import { LoginFormFields } from './molecules/login-form-fields'
 import type { LoginLoadingOverlayProps } from './molecules/login-loading-overlay'
-import type { LoginSuccessStateProps } from './molecules/login-success-state'
 import type { RoleIssueModalProps } from './molecules/role-issue-modal'
-
-const LazyLoginSuccessState = lazyWithFallback<LoginSuccessStateProps>(
-  () =>
-    import('./molecules/login-success-state').then((m) => m.LoginSuccessState),
-  'LoginSuccessState'
-)
 
 const LazyLoginLoadingOverlay = lazyWithFallback<LoginLoadingOverlayProps>(
   () =>
@@ -34,6 +27,7 @@ const LazyRoleIssueModal = lazyWithFallback<RoleIssueModalProps>(
 /**
  * Vista principal de inicio de sesión estructurada con Atomic Design,
  * `React.memo`, carga perezosa (`React.lazy` + `async/await`) y perfilado de hardware.
+ * Al autenticar navega directamente al Home mostrando bienvenida con `PlanetAlert` durante 4s.
  */
 export const Login = memo(function Login({ onSuccess, onContinue }: LoginProps) {
   const hotelLogo = useTemaStore((state) => state.hotelLogo)
@@ -49,15 +43,13 @@ export const Login = memo(function Login({ onSuccess, onContinue }: LoginProps) 
     errors,
     loading,
     serverError,
-    welcomeEmail,
     roleIssueModalData,
     handleEmailChange,
     handlePasswordChange,
     toggleShowPassword,
-    handleDismissWelcome,
     handleCloseRoleIssueModal,
     handleSubmit,
-  } = useLogin({ onSuccess })
+  } = useLogin({ onSuccess, onContinue })
 
   const handleFormSubmit = useCallback(
     (event: React.FormEvent<HTMLFormElement>) => {
@@ -71,15 +63,7 @@ export const Login = memo(function Login({ onSuccess, onContinue }: LoginProps) 
   const allowMotion = enableAnimations && tier !== 'ultra-light'
   const isCustomHotel = hotelName !== DEFAULT_HOTEL_NAME
 
-  const cardBody = welcomeEmail ? (
-    <Suspense fallback={<div className="min-h-64" aria-hidden="true" />}>
-      <LazyLoginSuccessState
-        email={welcomeEmail}
-        onClose={handleDismissWelcome}
-        onContinue={onContinue}
-      />
-    </Suspense>
-  ) : (
+  const cardBody = (
     <>
       <div className="text-center">
         <LoginLogo
@@ -129,7 +113,7 @@ export const Login = memo(function Login({ onSuccess, onContinue }: LoginProps) 
 
   return (
     <MotionConfig reducedMotion={enableAnimations ? 'user' : 'always'}>
-      <main className="via-primary to-secondary relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-[#2a1710] px-4 py-12 sm:px-6">
+      <main className="from-obsidian via-secondary to-primary relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br px-4 py-12 sm:px-6">
         {enableBackdropBlur && (
           <div
             aria-hidden="true"
@@ -167,7 +151,7 @@ export const Login = memo(function Login({ onSuccess, onContinue }: LoginProps) 
               isOpen={roleIssueModalData.isOpen}
               decision={roleIssueModalData.decision}
               rawRole={roleIssueModalData.rawRole}
-              onContinue={onContinue}
+              onContinue={handleCloseRoleIssueModal}
               onClose={handleCloseRoleIssueModal}
             />
           </Suspense>

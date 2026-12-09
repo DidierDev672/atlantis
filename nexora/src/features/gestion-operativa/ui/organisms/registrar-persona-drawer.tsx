@@ -2,7 +2,10 @@ import { memo, useMemo, useState, type FormEvent } from 'react'
 import { faUserPlus } from '@fortawesome/free-solid-svg-icons'
 import { PlanetAlert } from '../../../../shared/alert/organisms/PlanetAlert'
 import { DatePicker } from '../../../../shared/date-picker'
-import type { StatusCodeValidationResult } from '../../../../shared/lib/status-code-validator'
+import type {
+  PlanetAlertProps,
+  StatusCodeValidationResult,
+} from '../../../../shared/lib/status-code-validator'
 import { Drawer } from '../../../../shared/ui/Drawer'
 import { Input } from '../../../../shared/ui/Input'
 import {
@@ -28,7 +31,7 @@ export interface RegistrarPersonaDrawerProps {
   onClose: () => void
   onRegisterPersona: (
     input: PersonaInput,
-  ) => Promise<{ ok: boolean; validation: StatusCodeValidationResult }>
+  ) => Promise<{ ok: boolean; updated?: boolean; validation: StatusCodeValidationResult }>
 }
 
 export const RegistrarPersonaDrawer = memo(function RegistrarPersonaDrawer({
@@ -48,8 +51,7 @@ export const RegistrarPersonaDrawer = memo(function RegistrarPersonaDrawer({
   const [email, setEmail] = useState('')
   const [errors, setErrors] = useState<PersonaValidationErrors>({})
   const [submitting, setSubmitting] = useState(false)
-  const [alertResult, setAlertResult] = useState<StatusCodeValidationResult | null>(null)
-  const [createdName, setCreatedName] = useState<string | null>(null)
+  const [feedbackAlert, setFeedbackAlert] = useState<PlanetAlertProps | null>(null)
 
   const roleOptions: DropdownOption[] = useMemo(
     () =>
@@ -81,8 +83,7 @@ export const RegistrarPersonaDrawer = memo(function RegistrarPersonaDrawer({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setAlertResult(null)
-    setCreatedName(null)
+    setFeedbackAlert(null)
 
     const values: PersonaInput = {
       tipoDocumento,
@@ -110,11 +111,27 @@ export const RegistrarPersonaDrawer = memo(function RegistrarPersonaDrawer({
     setSubmitting(false)
 
     if (result.ok) {
-      setCreatedName(nombre.trim())
-      setAlertResult(result.validation)
+      const savedName = nombre.trim()
+      setFeedbackAlert({
+        variant: 'success',
+        planet: 'earth',
+        title: result.updated ? 'Persona actualizada' : 'Persona registrada',
+        message: result.updated
+          ? `La información de ${savedName} se actualizó correctamente en el directorio.`
+          : `${savedName} quedó registrado correctamente en el directorio.`,
+      })
       resetForm()
     } else {
-      setAlertResult(result.validation)
+      setFeedbackAlert(
+        result.validation.alertProps ?? {
+          variant: result.validation.variant,
+          planet: result.validation.planet,
+          title: result.validation.title ?? 'No pudimos completar el registro',
+          message:
+            result.validation.message ??
+            'Tus datos siguen seguros. Verifica la información e inténtalo nuevamente.',
+        },
+      )
     }
   }
 
@@ -136,22 +153,11 @@ export const RegistrarPersonaDrawer = memo(function RegistrarPersonaDrawer({
         />
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
-          {createdName && (
+          {feedbackAlert && (
             <PlanetAlert
-              variant="success"
-              planet="earth"
-              title="Persona registrada"
-              message={`${createdName} quedó registrado correctamente en el directorio.`}
+              {...feedbackAlert}
               dismissible
-              onClose={() => setCreatedName(null)}
-            />
-          )}
-
-          {!createdName && alertResult?.alertProps && (
-            <PlanetAlert
-              {...alertResult.alertProps}
-              dismissible
-              onClose={() => setAlertResult(null)}
+              onClose={() => setFeedbackAlert(null)}
             />
           )}
 

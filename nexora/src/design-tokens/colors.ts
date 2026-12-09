@@ -12,7 +12,7 @@ export const brandPalette = {
   royalBlue: '#2F5BFF',
   cyberLime: '#D4F53C',
   white: '#FFFFFF',
-} as const
+} as const;
 
 export const colors = {
   primary: brandPalette.royalBlue,
@@ -23,26 +23,26 @@ export const colors = {
   neutral: '#526077',
   surface: '#E8EEFF',
   danger: '#DC2626',
-} as const
+} as const;
 
-export type ColorToken = keyof typeof colors
+export type ColorToken = keyof typeof colors;
 
 export interface ThemeSemanticTokens {
-  primary: string
-  secondary: string
-  accent: string
-  neutral: string
-  surface: string
-  danger: string
-  canvas: string
-  panel: string
-  line: string
-  ink: string
-  inkMuted: string
-  inkSoft: string
-  sidebar: string
-  sidebarHover: string
-  cream: string
+  primary: string;
+  secondary: string;
+  accent: string;
+  neutral: string;
+  surface: string;
+  danger: string;
+  canvas: string;
+  panel: string;
+  line: string;
+  ink: string;
+  inkMuted: string;
+  inkSoft: string;
+  sidebar: string;
+  sidebarHover: string;
+  cream: string;
 }
 
 export const lightThemeTokens: ThemeSemanticTokens = {
@@ -61,7 +61,7 @@ export const lightThemeTokens: ThemeSemanticTokens = {
   sidebar: brandPalette.navy,
   sidebarHover: 'rgba(47, 91, 255, 0.24)',
   cream: brandPalette.white,
-}
+};
 
 export const darkThemeTokens: ThemeSemanticTokens = {
   primary: brandPalette.royalBlue,
@@ -79,10 +79,10 @@ export const darkThemeTokens: ThemeSemanticTokens = {
   sidebar: brandPalette.obsidian,
   sidebarHover: 'rgba(47, 91, 255, 0.22)',
   cream: brandPalette.white,
-}
+};
 
 export function getThemeTokens(mode: 'light' | 'dark'): ThemeSemanticTokens {
-  return mode === 'dark' ? darkThemeTokens : lightThemeTokens
+  return mode === 'dark' ? darkThemeTokens : lightThemeTokens;
 }
 
 export const brandDefaults = {
@@ -95,4 +95,4 @@ export const brandDefaults = {
   ink: lightThemeTokens.ink,
   inkMuted: lightThemeTokens.inkMuted,
   cream: lightThemeTokens.cream,
-} as const
+} as const;

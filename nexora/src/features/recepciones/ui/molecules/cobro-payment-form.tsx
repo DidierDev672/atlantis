@@ -13,7 +13,6 @@ import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import { Input } from '../../../../shared/ui/Input'
 import {
   COBRO_PAYMENT_METHOD_OPTIONS,
-  sanitizeDigitsOnly,
   type CobroPaymentMethod,
 } from '../../domain/salida-cobro'
 import { formatCurrencyAmount } from '../../domain/salida-huesped'
@@ -70,6 +69,7 @@ export const CobroPaymentForm = memo(function CobroPaymentForm({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'Unidentified' || e.key === 'Process') return
       if (ALLOWED_CONTROL_KEYS.has(e.key)) return
       if (!/^\d$/.test(e.key)) {
         e.preventDefault()
@@ -78,31 +78,15 @@ export const CobroPaymentForm = memo(function CobroPaymentForm({
     []
   )
 
-  const handleInputChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleNumericValueChange = useCallback(
+    (rawDigits: string) => {
       try {
-        onAmountChange(sanitizeDigitsOnly(e.target.value))
+        onAmountChange(rawDigits)
       } catch (err) {
-        console.warn('Error al sanitizar monto de cobro:', err)
+        console.warn('Error al actualizar monto de cobro:', err)
       }
     },
     [onAmountChange]
-  )
-
-  const handlePaste = useCallback(
-    (e: React.ClipboardEvent<HTMLInputElement>) => {
-      try {
-        const pasted = e.clipboardData.getData('text')
-        const sanitized = sanitizeDigitsOnly(pasted)
-        if (sanitized !== pasted) {
-          e.preventDefault()
-          onAmountChange(sanitizeDigitsOnly(`${amountValue}${sanitized}`))
-        }
-      } catch (err) {
-        console.warn('Error al pegar monto:', err)
-      }
-    },
-    [amountValue, onAmountChange]
   )
 
   return (
@@ -164,17 +148,15 @@ export const CobroPaymentForm = memo(function CobroPaymentForm({
         })}
       </div>
 
-      {/* Input reutilizable solo números */}
+      {/* Input reutilizable con formato numérico de miles en tiempo real */}
       <Input
-        type="text"
-        inputMode="numeric"
-        pattern="[0-9]*"
+        type="numeric"
+        thousandSeparator="."
         label="Monto a pagar (COP)"
-        placeholder="Ej. 250000"
+        placeholder="Ej. 250.000"
         value={amountValue}
         onKeyDown={handleKeyDown}
-        onChange={handleInputChange}
-        onPaste={handlePaste}
+        onValueChange={handleNumericValueChange}
         error={amountError ?? undefined}
         required
         isDisabled={submitting}

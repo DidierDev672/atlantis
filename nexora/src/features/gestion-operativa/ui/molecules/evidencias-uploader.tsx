@@ -1,8 +1,13 @@
-import { memo, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCamera, faUpload, faXmark } from '@fortawesome/free-solid-svg-icons'
+import { PlanetAlert } from '../../../../shared/alert/organisms/PlanetAlert'
 import { useDeviceResourceProfile } from '../../../../shared/lib/use-device-resource-profile'
 import type { EvidenciaFoto } from '../../domain/proceso-operativo'
+import {
+  removeEvidenciaFromSupabase,
+  uploadEvidenciaToSupabase,
+} from '../../infrastructure/evidencia-storage-service'
 
 export interface EvidenciasUploaderProps {
   evidencias: ReadonlyArray<EvidenciaFoto>
@@ -11,6 +16,15 @@ export interface EvidenciasUploaderProps {
 
 const MAX_EVIDENCIAS = 5
 const MAX_FILE_BYTES = 15 * 1024 * 1024
+const ALERT_DURATION_MS = 3000
+
+interface EvidenciaAlertState {
+  id: number
+  variant: 'success' | 'warning' | 'danger'
+  planet: 'earth' | 'jupiter' | 'mars'
+  title: string
+  message: string
+}
 
 function createPhotoId(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
@@ -19,11 +33,11 @@ function createPhotoId(): string {
   return `ev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 }
 
-async function compressImageToDataUrl(
+async function compressImageToFile(
   file: File,
   maxDimension: number,
   quality: number,
-): Promise<string> {
+): Promise<File> {
   const objectUrl = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -42,10 +56,17 @@ async function compressImageToDataUrl(
     canvas.height = height
     const ctx = canvas.getContext('2d')
     if (!ctx) {
-      throw new Error('Contexto gráfico no disponible.')
+      return file
     }
     ctx.drawImage(img, 0, 0, width, height)
-    return canvas.toDataURL('image/webp', quality)
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/webp', quality),
+    )
+    if (!blob) return file
+
+    const baseName = (file.name || 'evidencia').replace(/\.[^/.]+$/, '')
+    return new File([blob], `${baseName}.webp`, { type: 'image/webp' })
   } finally {
     URL.revokeObjectURL(objectUrl)
   }
@@ -64,15 +85,43 @@ export const EvidenciasUploader = memo(function EvidenciasUploader({
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [processing, setProcessing] = useState(false)
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [alertState, setAlertState] = useState<EvidenciaAlertState | null>(null)
+  const alertSeqRef = useRef(0)
+
+  const showAlert = useCallback(
+    (next: Omit<EvidenciaAlertState, 'id'>) => {
+      alertSeqRef.current += 1
+      setAlertState({ ...next, id: alertSeqRef.current })
+    },
+    [],
+  )
+
+  const dismissAlert = useCallback(() => {
+    setAlertState(null)
+  }, [])
+
+  useEffect(() => {
+    if (!alertState) return
+    const timer = window.setTimeout(() => {
+      setAlertState(null)
+    }, ALERT_DURATION_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [alertState])
 
   const handleFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return
-    setErrorMsg(null)
+    setAlertState(null)
 
     const remainingSlots = MAX_EVIDENCIAS - evidencias.length
     if (remainingSlots <= 0) {
-      setErrorMsg(`Puedes adjuntar un máximo de ${MAX_EVIDENCIAS} evidencias por proceso.`)
+      showAlert({
+        variant: 'warning',
+        planet: 'jupiter',
+        title: 'Límite de fotografías alcanzado',
+        message: `Ya adjuntaste el máximo de ${MAX_EVIDENCIAS} evidencias. Si necesitas cambiar una, elimina alguna antes de subir otra.`,
+      })
       return
     }
 
@@ -82,31 +131,76 @@ export const EvidenciasUploader = memo(function EvidenciasUploader({
 
     setProcessing(true)
     const added: EvidenciaFoto[] = []
+    let lastFailure: Omit<EvidenciaAlertState, 'id'> | null = null
 
     try {
       for (const file of candidates) {
         if (!file.type.startsWith('image/')) {
-          setErrorMsg('Solo se permiten archivos de imagen (JPG, PNG, WebP, etc.).')
+          lastFailure = {
+            variant: 'warning',
+            planet: 'jupiter',
+            title: 'Formato no compatible',
+            message:
+              'Por favor selecciona únicamente fotografías (JPG, PNG o WebP) para adjuntar como evidencia.',
+          }
           continue
         }
         if (file.size > MAX_FILE_BYTES) {
-          setErrorMsg('Cada fotografía debe pesar máximo 15 MB.')
+          lastFailure = {
+            variant: 'warning',
+            planet: 'jupiter',
+            title: 'Fotografía demasiado pesada',
+            message:
+              'La imagen supera los 15 MB permitidos. Intenta con una fotografía más ligera.',
+          }
           continue
         }
-        const dataUrl = await compressImageToDataUrl(file, maxDim, quality)
+        const compressedFile = await compressImageToFile(file, maxDim, quality)
+        const upload = await uploadEvidenciaToSupabase(compressedFile)
+        if (!upload.success || !upload.publicUrl) {
+          lastFailure = {
+            variant: 'danger',
+            planet: 'mars',
+            title: 'No pudimos guardar la fotografía',
+            message:
+              'Tu proceso sigue intacto. Verifica tu conexión e intenta subir la imagen nuevamente.',
+          }
+          continue
+        }
         added.push({
           id: createPhotoId(),
-          name: file.name || 'evidencia.webp',
-          sizeBytes: Math.round((dataUrl.length * 3) / 4),
-          dataUrl,
+          name: compressedFile.name || 'evidencia.webp',
+          sizeBytes: compressedFile.size,
+          publicUrl: upload.publicUrl,
+          storagePath: upload.storagePath ?? undefined,
         })
       }
 
       if (added.length > 0) {
         onChange([...evidencias, ...added])
       }
+
+      if (lastFailure) {
+        showAlert(lastFailure)
+      } else if (added.length > 0) {
+        showAlert({
+          variant: 'success',
+          planet: 'earth',
+          title: added.length === 1 ? 'Evidencia guardada' : 'Evidencias guardadas',
+          message:
+            added.length === 1
+              ? 'La fotografía se guardó con éxito y quedó lista para enviarse con el proceso.'
+              : `Se guardaron ${added.length} fotografías con éxito y quedaron listas para enviarse con el proceso.`,
+        })
+      }
     } catch {
-      setErrorMsg('No pudimos procesar una de las fotografías. Intenta con otra imagen.')
+      showAlert({
+        variant: 'danger',
+        planet: 'mars',
+        title: 'No pudimos procesar la fotografía',
+        message:
+          'Tu proceso sigue intacto. Intenta nuevamente con otra imagen o vuelve a intentarlo en unos segundos.',
+      })
     } finally {
       setProcessing(false)
     }
@@ -124,6 +218,10 @@ export const EvidenciasUploader = memo(function EvidenciasUploader({
   }
 
   const handleRemove = (id: string) => {
+    const target = evidencias.find((item) => item.id === id)
+    if (target?.storagePath) {
+      void removeEvidenciaFromSupabase(target.storagePath)
+    }
     onChange(evidencias.filter((item) => item.id !== id))
   }
 
@@ -201,10 +299,16 @@ export const EvidenciasUploader = memo(function EvidenciasUploader({
         </div>
       </div>
 
-      {errorMsg && (
-        <p role="alert" className="text-danger text-xs font-medium">
-          {errorMsg}
-        </p>
+      {alertState && (
+        <PlanetAlert
+          key={alertState.id}
+          variant={alertState.variant}
+          planet={alertState.planet}
+          title={alertState.title}
+          message={alertState.message}
+          dismissible
+          onClose={dismissAlert}
+        />
       )}
 
       {evidencias.length > 0 && (
@@ -214,10 +318,12 @@ export const EvidenciasUploader = memo(function EvidenciasUploader({
               key={item.id}
               className="border-line bg-panel group relative overflow-hidden rounded-xl border"
             >
-              {item.dataUrl ? (
+              {item.publicUrl || item.dataUrl ? (
                 <img
-                  src={item.dataUrl}
+                  src={item.publicUrl || item.dataUrl}
                   alt={item.name}
+                  loading="lazy"
+                  decoding="async"
                   className="h-24 w-full object-cover"
                 />
               ) : (

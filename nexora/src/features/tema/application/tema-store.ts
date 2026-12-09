@@ -1,11 +1,12 @@
 import { create } from 'zustand'
+import logoDiscoUrl from '../../../assets/logo-disco.svg'
 import type { Palette } from '../domain/palette'
 
 const STORAGE_KEY = 'nexora.tema.palette'
 const HOTEL_LOGO_STORAGE_KEY = 'nexora.tema.hotel_logo'
 const HOTEL_NAME_STORAGE_KEY = 'nexora.tema.hotel_name'
 const DEFAULT_HOTEL_NAME = 'Hoteles · Operaciones'
-export const DEFAULT_HOTEL_LOGO = '/aloja-icon-marron.svg'
+export const DEFAULT_HOTEL_LOGO: string = logoDiscoUrl
 
 function readPersistedPalette(): Palette | null {
   try {
@@ -21,7 +22,9 @@ function readPersistedPalette(): Palette | null {
 
 function readPersistedHotelLogo(): string | null {
   try {
-    return localStorage.getItem(HOTEL_LOGO_STORAGE_KEY)
+    const stored = localStorage.getItem(HOTEL_LOGO_STORAGE_KEY)
+    if (!stored || stored === '/aloja-icon-marron.svg') return null
+    return stored
   } catch {
     return null
   }

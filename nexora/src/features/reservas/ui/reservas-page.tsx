@@ -11,6 +11,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faListUl, faPlus } from '@fortawesome/free-solid-svg-icons';
 import { useDeviceResourceProfile } from '../../../shared/lib/use-device-resource-profile';
 import { Loading } from '../../../shared/loading';
+import type { ReservaAutoFinalizedBannerProps } from './molecules/reserva-auto-finalized-banner';
 import type { ReservasListaPageProps } from './reservas-lista-page';
 
 type ReservasTab = 'lista' | 'nueva';
@@ -49,6 +50,14 @@ const LazyReservaInteractiveForm = lazyWithFallback<Record<string, never>>(
       .ReservaInteractiveForm,
   'Formulario de nueva reserva',
 );
+
+const LazyReservaAutoFinalizedBanner =
+  lazyWithFallback<ReservaAutoFinalizedBannerProps>(
+    async () =>
+      (await import('./molecules/reserva-auto-finalized-banner'))
+        .ReservaAutoFinalizedBanner,
+    'Aviso de finalización automática',
+  );
 
 export const ReservasPage = memo(function ReservasPage() {
   const { policy } = useDeviceResourceProfile();
@@ -106,6 +115,11 @@ export const ReservasPage = memo(function ReservasPage() {
             </button>
           </nav>
         </div>
+
+        {/* Aviso de reservas finalizadas automáticamente (+5 días entrada y salida) */}
+        <Suspense fallback={null}>
+          <LazyReservaAutoFinalizedBanner onReviewReserva={handleSelectLista} />
+        </Suspense>
 
         {/* Desmonta la pestaña inactiva y carga bajo demanda con Suspense */}
         {activeTab === 'lista' ? (

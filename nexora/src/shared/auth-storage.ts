@@ -702,6 +702,7 @@ export const ALL_ADMIN_ROUTES: readonly string[] = [
 ] as const
 
 export const RECEPTION_ALLOWED_ROUTES: readonly string[] = [
+  'home',
   'recepcion',
   'salidas',
   'habitacion',
@@ -747,7 +748,7 @@ export function canAccessRoute(navId: string): boolean {
 }
 
 export function getDefaultRouteForCurrentUser(): 'home' | 'habitacion' {
-  return isReceptionUser() ? 'habitacion' : 'home'
+  return 'home'
 }
 
 /**
